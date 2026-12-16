@@ -595,6 +595,37 @@
       padding: 5px 8px;
       font-size: 0.92rem;
     }
+
+    @media (max-width: 480px) {
+      .collab-actions {
+        width: 100%;
+      }
+      .collab-actions input {
+        flex: 1;
+        width: auto;
+      }
+      .scan-meta-grid {
+        grid-template-columns: 1fr !important;
+      }
+      .scan-item-top {
+        flex-wrap: wrap;
+      }
+      .scan-item-top input:first-child {
+        width: 100%;
+        flex: 1 1 100% !important;
+      }
+      .scan-item-top input:nth-child(2) {
+        flex: 1;
+        width: auto !important;
+        text-align: left !important;
+      }
+      .scan-footer-btns {
+        flex-direction: column;
+      }
+      .rows li {
+        flex-wrap: wrap;
+      }
+    }
   </style>
 </head>
 <body>
@@ -697,7 +728,7 @@
         </div>
         <p class="note" id="scanStatus" hidden style="margin:0"></p>
         <div id="scanResult" hidden>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+          <div class="scan-meta-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
             <label>Nama Tempat / Resto
               <input id="scanMerchant" placeholder="Makan Siang">
             </label>
@@ -710,7 +741,7 @@
           <div style="margin-top:8px">
             <button type="button" class="secondary" id="btnAddScanRow" style="width:100%">+ Tambah Baris Menu</button>
           </div>
-          <div style="display:flex;gap:8px;margin-top:10px">
+          <div class="scan-footer-btns" style="display:flex;gap:8px;margin-top:10px">
             <button type="button" class="go" id="btnSaveScan" style="flex:1">Simpan Semua Menu ke Pengeluaran</button>
             <button type="button" class="secondary" id="btnCancelScan">Batal</button>
           </div>
@@ -1460,19 +1491,21 @@
       }
 
       // Parser pintar untuk semua jenis struk Indonesia:
-      // 1) "3 Kopi Susu Gula Aren Hot 75.000" (qty di depan -> dipecah per porsi!)
-      // 2) "Pangsit Goreng 1x 15.000" (struk digital 1 baris)
-      // 3) "Nasi Ayam Geprek" diikuti baris "1 X 12.000 Rp 12.000" (struk kasir 2 baris)
+      // 1) Struk ojol / delivery ("1 x Paket 2 Geprek Bowl Rp44.900" + Voucher Diskon + Ongkir/Layanan/Kemasan)
+      // 2) Qty di depan ("3 Kopi Susu Gula Aren Hot 75.000" -> dipecah per porsi!)
+      // 3) Struk digital 1 baris ("Pangsit Goreng 1x 15.000")
+      // 4) Struk kasir 2 baris ("Nasi Ayam Geprek" diikuti "1 X 12.000 Rp 12.000")
       function parseIndonesianReceiptText(rawText) {
         const lines = rawText
           .split(/\r?\n/)
           .map(l => l.replace(/[|_=~]+/g, ' ').trim())
           .filter(Boolean);
 
-        const skipWords = /^(detail pesanan|diterima|diproses|selesai|dine-?in|take-?away|ambil pesanan|metode pembayaran|qris|cash|tunai|kembalian|kembali|bayar|subtotal|sub total|total|grand total|ppn|pb1|pajak|tax|service|servis|charge|diskon|discount|voucher|ongkir|thank you|terima kasih|link kritik|powered by|current invoice|r\.no|date|transaction|table|meja|no description|amt|loc:|instagram:|jl\.|no\.)/i;
-        const taxWords = /(ppn|pb1|pajak|tax|service|servis)/i;
+        const skipWords = /^(detail pesanan|rincian pesananmu|rincian pesanan|informasi pesanan|diterima|diproses|selesai|dine-?in|take-?away|ambil pesanan|metode pembayaran|pembayaran|qris|cash|tunai|seabank|shopeepay|gopay|ovo|dana|kembalian|kembali|bayar|subtotal|sub total|total|grand total|ppn|pb1|pajak|tax|service|servis|charge|biaya pengiriman|biaya layanan|biaya pengemasan|ongkir|diskon|discount|voucher|sudah termasuk pajak|paid|no\.?\s*pesanan|waktu pemesanan|waktu pembayaran|pesananmu bermasalah|ajukan pengembalian|beri nilai|pesan lagi|salin|thank you|terima kasih|link kritik|powered by|current invoice|r\.no|date|transaction|table|meja|no description|amt|loc:|instagram:|jl\.|no\.)/i;
+        const extraFeeWords = /(ppn|pb1|pajak|tax|service|servis|biaya pengiriman|biaya layanan|biaya pengemasan|ongkir)/i;
+        const discountWords = /(voucher|diskon|discount|promo|potongan)/i;
         const totalWords = /^(grand\s*)?total\b/i;
-        const subTotalWords = /^sub\s*total\b/i;
+        const subTotalWords = /^sub\s*total/i;
 
         let merchant = '';
         for (const l of lines.slice(0, 8)) {
@@ -1483,7 +1516,7 @@
         }
 
         const rawItems = [];
-        let extraCharges = 0;
+        let netAdjustment = 0;
         let grandTotal = 0;
         let subTotal = 0;
         let pendingName = '';
@@ -1496,17 +1529,24 @@
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i];
 
-          // Cek baris Subtotal / Pajak / Service / Grand Total
-          const endPriceMatch = line.match(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,7})\s*$/i);
+          // Ambil angka rupiah di ujung kanan baris (abaikan angka coret di tengah jika ada dua harga)
+          const endPriceMatch = line.match(/(-?\s*(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,7}))\s*$/i);
           if (endPriceMatch) {
-            const val = parsePrice(endPriceMatch[1]);
+            const val = parsePrice(endPriceMatch[2]);
+            const isNegative = /-\s*(?:rp\.?\s*)?\d/i.test(endPriceMatch[1]);
+
             if (subTotalWords.test(line)) {
               subTotal = val;
               pendingName = '';
               continue;
             }
-            if (taxWords.test(line)) {
-              extraCharges += val;
+            if (discountWords.test(line) || isNegative) {
+              netAdjustment -= val;
+              pendingName = '';
+              continue;
+            }
+            if (extraFeeWords.test(line)) {
+              netAdjustment += val;
               pendingName = '';
               continue;
             }
@@ -1515,6 +1555,13 @@
               pendingName = '';
               continue;
             }
+          }
+
+          // Deteksi baris grand total tanpa kata "Total" (misal "Rp45.930" tepat sebelum "Sudah termasuk pajak")
+          if (!grandTotal && endPriceMatch && i + 1 < lines.length && /sudah termasuk pajak/i.test(lines[i + 1])) {
+            grandTotal = parsePrice(endPriceMatch[2]);
+            pendingName = '';
+            continue;
           }
 
           if (skipWords.test(line)) {
@@ -1534,8 +1581,8 @@
             continue;
           }
 
-          // Pola B: Qty di depan + Nama + Harga di kanan ("3 Kopi Susu Gula Aren Hot 75.000")
-          const frontQtyMatch = line.match(/^(\d{1,2})\s+([a-zA-Z][a-zA-Z0-9\s&'()./-]{2,}?)\s+(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,7})\s*$/i);
+          // Pola B: Struk Delivery / Qty di depan dengan atau tanpa 'x' ("1 x Paket 2 Geprek Bowl Rp44.900" atau "3 Kopi Susu 75.000")
+          const frontQtyMatch = line.match(/^(\d{1,2})\s*(?:[xX*]\s+)?([a-zA-Z][a-zA-Z0-9\s&'()./+-]{2,}?)\s+(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,7})\s*$/i);
           if (frontQtyMatch) {
             const qty = Math.max(1, parseInt(frontQtyMatch[1], 10));
             const name = frontQtyMatch[2].trim();
@@ -1548,7 +1595,7 @@
           }
 
           // Pola C: Nama + Qty di tengah + Harga ("Pangsit Goreng 1x 15.000" atau "Es Teh 15.000")
-          const inlineMatch = line.match(/^([a-zA-Z][a-zA-Z0-9\s&'()./-]{2,}?)(?:\s+(\d{1,2})\s*[xX])?\s+(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,7})\s*$/i);
+          const inlineMatch = line.match(/^([a-zA-Z][a-zA-Z0-9\s&'()./+-]{2,}?)(?:\s+(\d{1,2})\s*[xX])?\s+(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,7})\s*$/i);
           if (inlineMatch) {
             const name = inlineMatch[1].trim();
             const qty = inlineMatch[2] ? Math.max(1, parseInt(inlineMatch[2], 10)) : 1;
@@ -1560,8 +1607,8 @@
             }
           }
 
-          // Simpan kandidat nama menu untuk pola struk 2 baris
-          if (/[a-zA-Z]{3,}/.test(line) && !/\d{4,}/.test(line) && !/^\d{2}[:/-]\d{2}/.test(line)) {
+          // Simpan kandidat nama menu untuk pola struk 2 baris (abaikan deskripsi paket panjang setelah ada item)
+          if (/[a-zA-Z]{3,}/.test(line) && !/\d{4,}/.test(line) && !/^\d{2}[:/-]\d{2}/.test(line) && !line.includes(',')) {
             pendingName = line;
           }
         }
@@ -1579,20 +1626,20 @@
           }
         });
 
-        // Hitung pembagian pajak (PPN / PB1) & Service Charge secara proporsional
+        // Hitung pembagian selisih bersih (Ongkir + Biaya Layanan + Kemasan + Pajak - Voucher Diskon)
         const itemsSum = expanded.reduce((acc, it) => acc + it.price, 0);
-        const targetExtra = extraCharges > 0
-          ? extraCharges
-          : (grandTotal > itemsSum && itemsSum > 0 ? grandTotal - itemsSum : 0);
+        const targetAdjustment = (grandTotal > 0 && itemsSum > 0)
+          ? (grandTotal - itemsSum)
+          : netAdjustment;
 
-        if (targetExtra > 0 && itemsSum > 0) {
+        if (targetAdjustment !== 0 && itemsSum > 0) {
           let distributed = 0;
           expanded.forEach((it, idx) => {
             if (idx === expanded.length - 1) {
-              it.price += (targetExtra - distributed);
+              it.price = Math.max(0, it.price + (targetAdjustment - distributed));
             } else {
-              const share = Math.round((it.price / itemsSum) * targetExtra);
-              it.price += share;
+              const share = Math.round((it.price / itemsSum) * targetAdjustment);
+              it.price = Math.max(0, it.price + share);
               distributed += share;
             }
           });
