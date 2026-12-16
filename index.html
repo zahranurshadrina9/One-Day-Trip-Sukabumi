@@ -257,6 +257,48 @@
       background: rgba(179, 64, 42, 0.08);
     }
 
+    button.edit-btn {
+      border: 0;
+      background: none;
+      color: var(--mute);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+    }
+
+    button.edit-btn:hover {
+      color: var(--forest);
+      background: rgba(20, 80, 60, 0.1);
+    }
+
+    .row-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .edit-inline-box {
+      display: grid;
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid var(--sun);
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 4px;
+    }
+
+    .edit-inline-grid {
+      display: grid;
+      grid-template-columns: 115px 1fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 440px) {
+      .edit-inline-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
     form {
       display: grid;
       gap: 10px;
@@ -673,8 +715,8 @@
       <h2 class="edit">Tambah agenda</h2>
       <div class="chips edit" id="ideas" style="margin-bottom:8px"></div>
       <form id="fStop">
-        <label>Jam
-          <input id="sTime" type="time" required>
+        <label>Jam (Opsional)
+          <input id="sTime" type="time">
         </label>
         <label>Kegiatan
           <input id="sName" required maxlength="80" placeholder="Jembatan Gantung Situ Gunung">
@@ -684,7 +726,7 @@
         </label>
         <button type="submit" class="go w">Tambah ke jadwal</button>
       </form>
-      <p class="note edit">Cek jadwal kereta pergi dan pulang, jam buka tempat wisata, dan harga tiket sebelum berangkat.</p>
+      <p class="note edit">Bisa masukkan tempatnya dulu tanpa jam, lalu klik ikon pensil (✎) pada jadwal untuk mengatur waktu atau mengubah catatan kapan saja.</p>
     </section>
 
     <!-- TAB 2: PENGELUARAN -->
@@ -802,6 +844,7 @@
       const S = { trip: [], members: [], stops: [], expenses: [] };
       const LOCAL_KEY = 'sehari-sukabumi-local';
       let skip = new Set();
+      let editingStopId = null;
       let db = null;
       let auth = null;
       let user = null;
@@ -977,15 +1020,96 @@
         fill(
           $('stops'),
           [...S.stops]
-            .sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+            .sort((a, b) => {
+              if (!a.time && !b.time) return (a.at || 0) - (b.at || 0);
+              if (!a.time) return 1;
+              if (!b.time) return -1;
+              return a.time.localeCompare(b.time);
+            })
             .map(s => {
               const li = el('li');
+
+              if (editingStopId === s.id) {
+                li.style.gridTemplateColumns = '1fr';
+                const box = el('div', null, 'edit-inline-box');
+                box.style.borderLeft = 'none';
+                box.style.paddingLeft = '10px';
+
+                const grid = el('div', null, 'edit-inline-grid');
+                const timeInp = el('input');
+                timeInp.type = 'time';
+                timeInp.value = s.time || '';
+                timeInp.setAttribute('aria-label', 'Edit jam');
+
+                const nameInp = el('input');
+                nameInp.type = 'text';
+                nameInp.maxLength = 80;
+                nameInp.value = s.name || '';
+                nameInp.placeholder = 'Nama kegiatan / tempat';
+                nameInp.setAttribute('aria-label', 'Edit nama kegiatan');
+
+                grid.append(timeInp, nameInp);
+
+                const noteInp = el('input');
+                noteInp.type = 'text';
+                noteInp.maxLength = 160;
+                noteInp.value = s.note || '';
+                noteInp.placeholder = 'Catatan (opsional)';
+                noteInp.setAttribute('aria-label', 'Edit catatan');
+
+                const btns = el('div');
+                btns.style.display = 'flex';
+                btns.style.gap = '6px';
+
+                const saveB = el('button', 'Simpan', 'go');
+                saveB.type = 'button';
+                saveB.style.padding = '6px 12px';
+                saveB.style.fontSize = '0.88rem';
+                saveB.onclick = async () => {
+                  const newName = nameInp.value.trim();
+                  if (!newName) return say('Nama kegiatan tidak boleh kosong.');
+                  editingStopId = null;
+                  await put('stops', s.id, {
+                    ...s,
+                    time: timeInp.value,
+                    name: newName,
+                    note: noteInp.value.trim()
+                  });
+                  say('Jadwal diperbarui.');
+                  setTimeout(() => say(''), 2000);
+                };
+
+                const cancelB = el('button', 'Batal', 'secondary');
+                cancelB.type = 'button';
+                cancelB.onclick = () => {
+                  editingStopId = null;
+                  render();
+                };
+
+                btns.append(saveB, cancelB);
+                box.append(grid, noteInp, btns);
+                li.append(box);
+                return li;
+              }
+
               const d = el('div', s.name);
               if (s.note) d.append(el('small', s.note));
-              li.append(el('b', s.time || '--:--'), d, delBtn(s.name, () => del('stops', s.id)));
+
+              const actions = el('span', null, 'row-actions');
+              const editB = el('button', '✎', 'edit-btn');
+              editB.type = 'button';
+              editB.setAttribute('aria-label', 'Edit ' + s.name);
+              editB.title = 'Edit jadwal';
+              editB.onclick = () => {
+                editingStopId = s.id;
+                render();
+              };
+
+              actions.append(editB, delBtn(s.name, () => del('stops', s.id)));
+              li.append(el('b', s.time || '--:--'), d, actions);
               return li;
             }),
-          'Jadwal masih kosong. Agenda yang ditambahkan akan tersusun otomatis menurut jam.'
+          'Jadwal masih kosong. Masukkan tempat atau agenda di bawah, lalu atur jamnya kapan saja.'
         );
 
         const members = [...S.members].sort((a, b) => (a.at || 0) - (b.at || 0));
@@ -1155,9 +1279,10 @@
           const name = $('sName').value.trim();
           if (!name) return;
           const ok = await put('stops', uid(), {
-            time: $('sTime').value,
+            time: $('sTime').value || '',
             name,
-            note: $('sNote').value.trim()
+            note: $('sNote').value.trim(),
+            at: Date.now()
           });
           if (ok) {
             fStop.reset();
