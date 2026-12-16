@@ -4,8 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Sehari di Sukabumi — Itinerary & Split Bill</title>
-  <!-- Tesseract.js untuk membaca teks struk otomatis di browser -->
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <!-- Google Fonts: Bricolage Grotesque & Figtree -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -115,13 +113,6 @@
       overflow: hidden;
     }
 
-    .header-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
-    }
-
     h1 {
       font: 800 clamp(1.9rem, 7.5vw, 2.85rem)/1.05 var(--disp);
       margin: 0 0 6px;
@@ -134,23 +125,6 @@
       margin: 0;
       opacity: 0.88;
       font-size: 0.95rem;
-    }
-
-    .theme-btn {
-      background: rgba(255, 255, 255, 0.12);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      color: var(--onforest);
-      border-radius: 99px;
-      padding: 6px 12px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 0.2s;
-    }
-
-    .theme-btn:hover {
-      background: rgba(255, 255, 255, 0.22);
     }
 
     svg.bridge {
@@ -456,14 +430,6 @@
       color: var(--minus);
     }
 
-    .total-card {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 16px 18px;
-      margin-top: 8px;
-    }
-
     .total {
       font: 800 2.1rem var(--disp);
       font-variant-numeric: tabular-nums;
@@ -549,7 +515,7 @@
       font-size: 0.88rem;
     }
 
-    /* Styling Scan Struk (AI Receipt Scanner) */
+    /* Styling Split Bill Makanan (Scan Struk & Input Per Menu) */
     .scan-box {
       background: var(--card);
       border: 1.5px dashed var(--sun);
@@ -566,6 +532,13 @@
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
+    }
+
+    .scan-head-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
     }
 
     .scan-list {
@@ -603,6 +576,15 @@
       .collab-actions input {
         flex: 1;
         width: auto;
+      }
+      .scan-head-btns {
+        width: 100%;
+      }
+      .scan-head-btns label,
+      .scan-head-btns button {
+        flex: 1;
+        justify-content: center;
+        text-align: center;
       }
       .scan-meta-grid {
         grid-template-columns: 1fr !important;
@@ -714,17 +696,22 @@
         <button type="submit">Tambah peserta</button>
       </form>
 
-      <h2>Scan struk makan (Otomatis per menu)</h2>
+      <h2>Split bill makanan (Per menu / struk)</h2>
       <div class="scan-box">
         <div class="scan-head">
           <div>
-            <strong>Foto / Upload Struk Restoran</strong>
-            <small>Otomatis membaca daftar menu & membagi pajak/servis secara merata</small>
+            <strong>Pesanan Beda-Beda Tiap Orang</strong>
+            <small>Bisa foto struk otomatis atau isi manual daftar pesanan per orang</small>
           </div>
-          <label class="go" style="padding:8px 14px;border-radius:10px;cursor:pointer;color:var(--onsun);font-weight:700;font-size:0.9rem;display:inline-flex;align-items:center;gap:6px">
-            📷 Pilih / Foto Struk
-            <input type="file" id="receiptFile" accept="image/*" hidden>
-          </label>
+          <div class="scan-head-btns">
+            <label class="go" style="padding:8px 13px;border-radius:10px;cursor:pointer;color:var(--onsun);font-weight:700;font-size:0.88rem;display:inline-flex;align-items:center;gap:6px">
+              📷 Foto / Upload Struk
+              <input type="file" id="receiptFile" accept="image/*" hidden>
+            </label>
+            <button type="button" id="btnManualMenu" style="padding:8px 13px;font-size:0.88rem">
+              ✍️ Input Manual per Menu
+            </button>
+          </div>
         </div>
         <p class="note" id="scanStatus" hidden style="margin:0"></p>
         <div id="scanResult" hidden>
@@ -736,10 +723,18 @@
               <select id="scanPayer"></select>
             </label>
           </div>
-          <small style="margin-bottom:4px">Pilih teman yang memesan tiap menu:</small>
+          <small style="margin-bottom:4px">Isi menu, harga, dan centang teman yang memesan:</small>
           <div class="scan-list" id="scanItems"></div>
           <div style="margin-top:8px">
             <button type="button" class="secondary" id="btnAddScanRow" style="width:100%">+ Tambah Baris Menu</button>
+          </div>
+          <div class="scan-meta-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)">
+            <label>Pajak / Servis / Ongkir (+Rp)
+              <input id="scanExtraTax" inputmode="numeric" placeholder="0 (Opsional)">
+            </label>
+            <label>Diskon / Voucher (-Rp)
+              <input id="scanExtraDisc" inputmode="numeric" placeholder="0 (Opsional)">
+            </label>
           </div>
           <div class="scan-footer-btns" style="display:flex;gap:8px;margin-top:10px">
             <button type="button" class="go" id="btnSaveScan" style="flex:1">Simpan Semua Menu ke Pengeluaran</button>
@@ -748,10 +743,10 @@
         </div>
       </div>
 
-      <h2>Catat pengeluaran manual</h2>
+      <h2>Catat pengeluaran patungan rata</h2>
       <form id="fExp">
         <label class="w">Untuk apa
-          <input id="eDesc" required maxlength="60" placeholder="Bensin, tol, tiket, makan siang">
+          <input id="eDesc" required maxlength="60" placeholder="Bensin, tol, tiket, parkir">
         </label>
         <label>Jumlah (Rp)
           <input id="eAmt" inputmode="numeric" required placeholder="150.000">
@@ -787,7 +782,7 @@
       <textarea id="copyBox" hidden rows="10" style="width:100%" readonly></textarea>
     </section>
   </main>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -1137,7 +1132,7 @@
         });
       }
 
-      // Event Listener Formulir dengan pengamanan pengecekan elemen
+      // Event Listener Formulir
       const fTrip = $('fTrip');
       if (fTrip) {
         fTrip.onsubmit = async e => {
@@ -1216,13 +1211,15 @@
       }
 
       // Format angka ribuan otomatis saat mengetik nominal Rupiah
-      const eAmt = $('eAmt');
-      if (eAmt) {
-        eAmt.oninput = () => {
-          const n = eAmt.value.replace(/\D/g, '');
-          eAmt.value = n ? Number(n).toLocaleString('id-ID') : '';
-        };
-      }
+      ['eAmt', 'scanExtraTax', 'scanExtraDisc'].forEach(fieldId => {
+        const inp = $(fieldId);
+        if (inp) {
+          inp.oninput = () => {
+            const n = inp.value.replace(/\D/g, '');
+            inp.value = n ? Number(n).toLocaleString('id-ID') : '';
+          };
+        }
+      });
 
       // Salin ringkasan untuk dibagikan ke WhatsApp
       const copyBtn = $('copy');
@@ -1379,7 +1376,7 @@
       }
 
       // =====================================================================
-      // FITUR SCAN STRUK (MULTI-FORMAT OCR) UNTUK SPLIT BILL PER MENU
+      // FITUR SPLIT BILL MAKANAN (SCAN STRUK & INPUT MANUAL PER MENU)
       // =====================================================================
       let scannedItems = [];
 
@@ -1402,14 +1399,14 @@
 
             const nameInp = el('input');
             nameInp.value = item.name;
-            nameInp.placeholder = 'Nama menu';
+            nameInp.placeholder = 'Nama menu (misal: Nasi Goreng)';
             nameInp.style.flex = '1';
-            nameInp.onchange = () => { item.name = nameInp.value.trim() || item.name; };
+            nameInp.oninput = () => { item.name = nameInp.value; };
 
             const priceInp = el('input');
             priceInp.value = item.price ? item.price.toLocaleString('id-ID') : '';
-            priceInp.placeholder = 'Harga';
-            priceInp.style.width = '115px';
+            priceInp.placeholder = 'Harga (Rp)';
+            priceInp.style.width = '120px';
             priceInp.style.textAlign = 'right';
             priceInp.inputMode = 'numeric';
             priceInp.oninput = () => {
@@ -1457,6 +1454,26 @@
         );
       }
 
+      // Tombol Buka Kolom Input Manual per Menu (Tanpa perlu upload struk)
+      const btnManualMenu = $('btnManualMenu');
+      if (btnManualMenu) {
+        btnManualMenu.onclick = () => {
+          if (!S.members.length) {
+            return say('Tambahkan daftar nama peserta dulu di bagian Peserta di atas.');
+          }
+          setScanStatus('');
+          $('scanMerchant').value = '';
+          $('scanExtraTax').value = '';
+          $('scanExtraDisc').value = '';
+          const defaultParts = [S.members[0].id];
+          scannedItems = [
+            { name: '', price: 0, parts: [...defaultParts] }
+          ];
+          $('scanResult').hidden = false;
+          renderScanItems();
+        };
+      }
+
       // Pra-pemrosesan gambar (grayscale & kontras tinggi) agar tulisan struk kertas lebih tajam
       function preprocessReceiptImage(file) {
         return new Promise((resolve, reject) => {
@@ -1490,11 +1507,7 @@
         });
       }
 
-      // Parser pintar untuk semua jenis struk Indonesia:
-      // 1) Struk ojol / delivery ("1 x Paket 2 Geprek Bowl Rp44.900" + Voucher Diskon + Ongkir/Layanan/Kemasan)
-      // 2) Qty di depan ("3 Kopi Susu Gula Aren Hot 75.000" -> dipecah per porsi!)
-      // 3) Struk digital 1 baris ("Pangsit Goreng 1x 15.000")
-      // 4) Struk kasir 2 baris ("Nasi Ayam Geprek" diikuti "1 X 12.000 Rp 12.000")
+      // Parser pintar untuk semua jenis struk Indonesia
       function parseIndonesianReceiptText(rawText) {
         const lines = rawText
           .split(/\r?\n/)
@@ -1518,7 +1531,6 @@
         const rawItems = [];
         let netAdjustment = 0;
         let grandTotal = 0;
-        let subTotal = 0;
         let pendingName = '';
 
         const parsePrice = str => {
@@ -1529,14 +1541,12 @@
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i];
 
-          // Ambil angka rupiah di ujung kanan baris (abaikan angka coret di tengah jika ada dua harga)
           const endPriceMatch = line.match(/(-?\s*(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,7}))\s*$/i);
           if (endPriceMatch) {
             const val = parsePrice(endPriceMatch[2]);
             const isNegative = /-\s*(?:rp\.?\s*)?\d/i.test(endPriceMatch[1]);
 
             if (subTotalWords.test(line)) {
-              subTotal = val;
               pendingName = '';
               continue;
             }
@@ -1557,7 +1567,6 @@
             }
           }
 
-          // Deteksi baris grand total tanpa kata "Total" (misal "Rp45.930" tepat sebelum "Sudah termasuk pajak")
           if (!grandTotal && endPriceMatch && i + 1 < lines.length && /sudah termasuk pajak/i.test(lines[i + 1])) {
             grandTotal = parsePrice(endPriceMatch[2]);
             pendingName = '';
@@ -1581,7 +1590,7 @@
             continue;
           }
 
-          // Pola B: Struk Delivery / Qty di depan dengan atau tanpa 'x' ("1 x Paket 2 Geprek Bowl Rp44.900" atau "3 Kopi Susu 75.000")
+          // Pola B: Struk Delivery / Qty di depan ("1 x Paket 2 Geprek Bowl Rp44.900" atau "3 Kopi Susu 75.000")
           const frontQtyMatch = line.match(/^(\d{1,2})\s*(?:[xX*]\s+)?([a-zA-Z][a-zA-Z0-9\s&'()./+-]{2,}?)\s+(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,7})\s*$/i);
           if (frontQtyMatch) {
             const qty = Math.max(1, parseInt(frontQtyMatch[1], 10));
@@ -1607,13 +1616,11 @@
             }
           }
 
-          // Simpan kandidat nama menu untuk pola struk 2 baris (abaikan deskripsi paket panjang setelah ada item)
           if (/[a-zA-Z]{3,}/.test(line) && !/\d{4,}/.test(line) && !/^\d{2}[:/-]\d{2}/.test(line) && !line.includes(',')) {
             pendingName = line;
           }
         }
 
-        // Pecah item yang jumlahnya > 1 menjadi per porsi agar tiap orang bisa pilih porsinya
         const expanded = [];
         rawItems.forEach(it => {
           if (it.qty > 1 && it.qty <= 15) {
@@ -1626,7 +1633,6 @@
           }
         });
 
-        // Hitung pembagian selisih bersih (Ongkir + Biaya Layanan + Kemasan + Pajak - Voucher Diskon)
         const itemsSum = expanded.reduce((acc, it) => acc + it.price, 0);
         const targetAdjustment = (grandTotal > 0 && itemsSum > 0)
           ? (grandTotal - itemsSum)
@@ -1660,6 +1666,8 @@
           }
 
           $('scanResult').hidden = true;
+          $('scanExtraTax').value = '';
+          $('scanExtraDisc').value = '';
           setScanStatus('⏳ Sedang membaca struk & menghitung pajak/servis...');
 
           try {
@@ -1678,7 +1686,7 @@
 
             $('scanResult').hidden = false;
             if (!scannedItems.length) {
-              setScanStatus('Tulisan struk kurang jelas terbaca otomatis. Kamu bisa tambah baris menu di bawah:');
+              setScanStatus('Tulisan struk kurang jelas terbaca otomatis. Silakan isi menu di bawah:');
               scannedItems = [{ name: '', price: 0, parts: [...allMemberIds] }];
             } else {
               setScanStatus('');
@@ -1700,8 +1708,8 @@
       const btnAddScanRow = $('btnAddScanRow');
       if (btnAddScanRow) {
         btnAddScanRow.onclick = () => {
-          const allMemberIds = S.members.map(m => m.id);
-          scannedItems.push({ name: '', price: 0, parts: [...allMemberIds] });
+          const defaultParts = S.members.length ? [S.members[0].id] : [];
+          scannedItems.push({ name: '', price: 0, parts: defaultParts });
           renderScanItems();
         };
       }
@@ -1711,17 +1719,42 @@
         btnSaveScan.onclick = async () => {
           const payer = $('scanPayer').value;
           const merchant = $('scanMerchant').value.trim();
-          if (!payer) return say('Pilih siapa yang membayar struk ini.');
+          const extraTax = Number(($('scanExtraTax')?.value || '').replace(/\D/g, ''));
+          const extraDisc = Number(($('scanExtraDisc')?.value || '').replace(/\D/g, ''));
 
-          const invalid = scannedItems.find(it => !it.parts.length);
+          if (!payer) return say('Pilih siapa yang membayar tagihan ini.');
+
+          const validItems = scannedItems
+            .map(it => ({ ...it, name: (it.name || '').trim() || 'Menu' }))
+            .filter(it => it.price > 0);
+
+          if (!validItems.length) return say('Isi minimal satu menu dengan harga lebih dari 0.');
+
+          const invalid = validItems.find(it => !it.parts.length);
           if (invalid) return say(`Pilih minimal 1 pemesan untuk menu "${invalid.name}".`);
+
+          // Bagikan pajak/servis/ongkir dan diskon secara proporsional ke tiap menu
+          const itemsSum = validItems.reduce((acc, it) => acc + it.price, 0);
+          const netAdj = extraTax - extraDisc;
+          if (netAdj !== 0 && itemsSum > 0) {
+            let distributed = 0;
+            validItems.forEach((it, idx) => {
+              if (idx === validItems.length - 1) {
+                it.price = Math.max(0, it.price + (netAdj - distributed));
+              } else {
+                const share = Math.round((it.price / itemsSum) * netAdj);
+                it.price = Math.max(0, it.price + share);
+                distributed += share;
+              }
+            });
+          }
 
           btnSaveScan.disabled = true;
           btnSaveScan.textContent = 'Menyimpan...';
 
           const now = Date.now();
-          for (let i = 0; i < scannedItems.length; i++) {
-            const it = scannedItems[i];
+          for (let i = 0; i < validItems.length; i++) {
+            const it = validItems[i];
             if (it.price <= 0) continue;
             const label = merchant ? `${it.name} (${merchant})` : it.name;
             await put('expenses', uid(), {
@@ -1735,9 +1768,11 @@
 
           scannedItems = [];
           $('scanResult').hidden = true;
+          $('scanExtraTax').value = '';
+          $('scanExtraDisc').value = '';
           btnSaveScan.disabled = false;
           btnSaveScan.textContent = 'Simpan Semua Menu ke Pengeluaran';
-          say('Semua item struk berhasil masuk ke split bill!');
+          say('Semua item menu berhasil masuk ke split bill!');
           setTimeout(() => say(''), 3000);
         };
       }
