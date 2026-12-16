@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Sehari di Sukabumi — Itinerary & Split Bill</title>
+  <!-- Google Fonts: Bricolage Grotesque & Figtree -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & PALET WARNA (Hutan Sukabumi & Kuning Matahari)
+       ========================================================================== */
+    :root {
+      --bg: #eef3f0;
+      --card: #ffffff;
+      --fg: #13271f;
+      --mute: #566b62;
+      --line: #cfdcd5;
+      --forest: #14503c;
+      --forest-dark: #0e3a2b;
+      --onforest: #f2f8f4;
+      --sun: #f2b632;
+      --sun-hover: #e2a520;
+      --onsun: #2b1f00;
+      --plus: #14704a;
+      --minus: #b3402a;
+      --disp: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+      --body: 'Figtree', system-ui, -apple-system, sans-serif;
+      color-scheme: light;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0d1714;
+        --card: #14231e;
+        --fg: #e6f0eb;
+        --mute: #93aaa0;
+        --line: #2a4037;
+        --forest: #0f3b2d;
+        --forest-dark: #09261d;
+        --onforest: #eaf5ef;
+        --sun: #f2b632;
+        --sun-hover: #ffca52;
+        --onsun: #2b1f00;
+        --plus: #66d19e;
+        --minus: #ff9379;
+        color-scheme: dark;
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #0d1714;
+      --card: #14231e;
+      --fg: #e6f0eb;
+      --mute: #93aaa0;
+      --line: #2a4037;
+      --forest: #0f3b2d;
+      --forest-dark: #09261d;
+      --onforest: #eaf5ef;
+      --sun: #f2b632;
+      --sun-hover: #ffca52;
+      --onsun: #2b1f00;
+      --plus: #66d19e;
+      --minus: #ff9379;
+      color-scheme: dark;
+    }
+
+    /* ==========================================================================
+       RESET & STRUKTUR DASAR
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 16px/1.5 var(--body);
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: env(safe-area-inset-bottom, 24px);
+    }
+
+    .in {
+      max-width: 680px;
+      margin: 0 auto;
+      padding-left: max(16px, env(safe-area-inset-left, 0px));
+      padding-right: max(16px, env(safe-area-inset-right, 0px));
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    /* ==========================================================================
+       HEADER & ILUSTRASI JEMBATAN GANTUNG SITU GUNUNG
+       ========================================================================== */
+    header {
+      background: linear-gradient(180deg, var(--forest) 0%, var(--forest-dark) 100%);
+      color: var(--onforest);
+      padding-top: max(24px, env(safe-area-inset-top, 24px));
+      position: relative;
+      overflow: hidden;
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    h1 {
+      font: 800 clamp(1.9rem, 7.5vw, 2.85rem)/1.05 var(--disp);
+      margin: 0 0 6px;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      margin: 0;
+      opacity: 0.88;
+      font-size: 0.95rem;
+    }
+
+    .theme-btn {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: var(--onforest);
+      border-radius: 99px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s;
+    }
+
+    .theme-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    svg.bridge {
+      display: block;
+      width: 100%;
+      height: 58px;
+      margin-top: 12px;
+    }
+
+    /* ==========================================================================
+       NAVIGASI TAB
+       ========================================================================== */
+    nav {
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--line);
+      margin: 12px 0 18px;
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      z-index: 10;
+      padding-top: 4px;
+    }
+
+    nav button {
+      flex: 1;
+      background: none;
+      border: 0;
+      border-bottom: 3px solid transparent;
+      border-radius: 0;
+      padding: 12px 6px;
+      color: var(--mute);
+      font-weight: 700;
+      font-size: 0.98rem;
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+    }
+
+    nav button:hover {
+      color: var(--fg);
+    }
+
+    nav button[aria-selected="true"] {
+      color: var(--fg);
+      border-bottom-color: var(--sun);
+    }
+
+    /* ==========================================================================
+       TIPOGRAFI, FORM & ELEMEN INTERAKTIF
+       ========================================================================== */
+    main {
+      padding-bottom: 48px;
+    }
+
+    h2 {
+      font: 600 1.25rem var(--disp);
+      margin: 26px 0 10px;
+      letter-spacing: -0.01em;
+    }
+
+    h2:first-child {
+      margin-top: 6px;
+    }
+
+    input, select, button, textarea {
+      font: inherit;
+      color: inherit;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--card);
+      padding: 10px 12px;
+      min-width: 0;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--forest);
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--sun);
+      outline-offset: 2px;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: transform 0.08s ease, background-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.go {
+      background: var(--sun);
+      color: var(--onsun);
+      border-color: var(--sun);
+      font-weight: 700;
+    }
+
+    button.go:hover {
+      background: var(--sun-hover);
+      border-color: var(--sun-hover);
+    }
+
+    button.secondary {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--mute);
+      font-size: 0.85rem;
+      padding: 7px 12px;
+    }
+
+    button.secondary:hover {
+      color: var(--fg);
+      border-color: var(--mute);
+    }
+
+    button.x {
+      border: 0;
+      background: none;
+      color: var(--mute);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+    }
+
+    button.x:hover {
+      color: var(--minus);
+      background: rgba(179, 64, 42, 0.08);
+    }
+
+    form {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: 1fr 1fr;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 2px 8px rgba(19, 39, 31, 0.04);
+    }
+
+    @media (max-width: 460px) {
+      form {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    form .w {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      display: grid;
+      gap: 4px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--mute);
+      min-width: 0;
+    }
+
+    label input, label select {
+      color: var(--fg);
+      font-size: 1rem;
+      font-weight: 400;
+    }
+
+    /* ==========================================================================
+       CHIPS & QUICK PICKS
+       ========================================================================== */
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      border-radius: 99px;
+      padding: 5px 8px 5px 14px;
+      font-size: 0.92rem;
+      font-weight: 500;
+    }
+
+    .chip.pick {
+      cursor: pointer;
+      padding: 6px 13px;
+      transition: border-color 0.15s, background-color 0.15s;
+      user-select: none;
+    }
+
+    .chip.pick:hover {
+      border-color: var(--sun);
+    }
+
+    .chip.pick input[type="checkbox"] {
+      accent-color: var(--forest);
+      width: 16px;
+      height: 16px;
+      margin: 0 4px 0 0;
+      cursor: pointer;
+    }
+
+    /* ==========================================================================
+       TIMELINE JADWAL & DAFTAR BARIS
+       ========================================================================== */
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .line li {
+      display: grid;
+      grid-template-columns: 54px 1fr auto;
+      gap: 14px;
+      position: relative;
+      padding-bottom: 20px;
+      align-items: start;
+    }
+
+    .line li.empty {
+      display: block;
+      width: 100%;
+      padding: 18px 16px;
+      text-align: center;
+    }
+
+    .line li:last-child:not(.empty) {
+      padding-bottom: 4px;
+    }
+
+    .line li > b {
+      font: 700 1rem var(--disp);
+      font-variant-numeric: tabular-nums;
+      padding-top: 1px;
+    }
+
+    .line li > div {
+      border-left: 2px solid var(--line);
+      padding-left: 16px;
+      position: relative;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      font-weight: 600;
+    }
+
+    .line li > div::before {
+      content: "";
+      position: absolute;
+      left: -7px;
+      top: 6px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--sun);
+      box-shadow: 0 0 0 3px var(--bg);
+    }
+
+    small {
+      color: var(--mute);
+      display: block;
+      font-weight: 400;
+      font-size: 0.86rem;
+      margin-top: 2px;
+    }
+
+    .rows li {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      border-bottom: 1px solid var(--line);
+      padding: 12px 0;
+    }
+
+    .rows li:last-child {
+      border-bottom: none;
+    }
+
+    .rows li > div {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      font-weight: 500;
+    }
+
+    .amt {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .plus {
+      color: var(--plus);
+    }
+
+    .minus {
+      color: var(--minus);
+    }
+
+    .total-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-top: 8px;
+    }
+
+    .total {
+      font: 800 2.1rem var(--disp);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .empty {
+      color: var(--mute);
+      border: 1px dashed var(--line);
+      border-radius: 12px;
+      padding: 16px;
+      text-align: center;
+      font-size: 0.92rem;
+    }
+
+    .note {
+      font-size: 0.85rem;
+      color: var(--mute);
+      margin: 8px 0;
+    }
+
+    /* Panel Kolaborasi / Room Trip */
+    .collab-bar {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      margin: 14px 0 6px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .collab-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--mute);
+    }
+
+    .dot.live {
+      background: var(--plus);
+      box-shadow: 0 0 0 3px rgba(20, 112, 74, 0.2);
+    }
+
+    .collab-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .collab-actions input {
+      padding: 6px 10px;
+      font-size: 0.9rem;
+      width: 140px;
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .collab-actions button {
+      padding: 6px 10px;
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header dengan judul trip & ilustrasi jembatan gantung Situ Gunung -->
+  <header>
+    <div class="in">
+      <h1 id="title">Sehari di Sukabumi</h1>
+      <p id="sub">One day trip</p>
+      <svg class="bridge" viewBox="0 0 680 56" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="var(--sun)" stroke-width="2">
+        <path d="M0 8 Q340 68 680 8"/>
+        <path d="M0 22 Q340 82 680 22"/>
+        <path d="M68 19v14M136 28v14M204 34v14M272 37v14M340 38v14M408 37v14M476 34v14M544 28v14M612 19v14" opacity=".7"/>
+      </svg>
+    </div>
+  </header>
+
+  <main class="in" id="app">
+    <!-- Panel Kolaborasi Real-Time (Room Trip) -->
+    <section class="collab-bar" aria-label="Kolaborasi Trip">
+      <div class="collab-head">
+        <span class="badge">
+          <span class="dot" id="syncDot"></span>
+          <span id="roomLabel">Mode Lokal (Offline)</span>
+        </span>
+        <div class="collab-actions">
+          <button type="button" id="btnShare" hidden>Salin Link / Kode</button>
+          <button type="button" id="btnNewRoom" class="go">Buat Trip Bersama</button>
+        </div>
+      </div>
+      <div class="collab-actions">
+        <input id="joinCodeInput" maxlength="12" placeholder="KODE TRIP" aria-label="Masukkan Kode Trip">
+        <button type="button" id="btnJoinRoom">Gabung Trip</button>
+        <button type="button" id="btnLeaveRoom" hidden>Keluar Room</button>
+      </div>
+    </section>
+
+    <!-- Navigasi Utama -->
+    <nav role="tablist">
+      <button role="tab" data-tab="jadwal" aria-selected="true">Jadwal</button>
+      <button role="tab" data-tab="biaya" aria-selected="false">Pengeluaran</button>
+      <button role="tab" data-tab="bagi" aria-selected="false">Split bill</button>
+    </nav>
+
+    <!-- Pesan status / notifikasi singkat -->
+    <p class="note" id="status" role="status" hidden></p>
+
+    <!-- TAB 1: JADWAL (ITINERARY) -->
+    <section id="jadwal">
+      <form id="fTrip" class="edit">
+        <label class="w">Nama trip
+          <input id="tName" maxlength="60" placeholder="Sehari di Sukabumi">
+        </label>
+        <label>Tanggal
+          <input id="tDate" type="date">
+        </label>
+        <button type="submit" style="align-self:end">Simpan trip</button>
+      </form>
+
+      <h2>Rencana perjalanan</h2>
+      <ul class="line" id="stops"></ul>
+
+      <h2 class="edit">Tambah agenda</h2>
+      <div class="chips edit" id="ideas" style="margin-bottom:8px"></div>
+      <form id="fStop">
+        <label>Jam
+          <input id="sTime" type="time" required>
+        </label>
+        <label>Kegiatan
+          <input id="sName" required maxlength="80" placeholder="Jembatan Gantung Situ Gunung">
+        </label>
+        <label class="w">Catatan
+          <input id="sNote" maxlength="160" placeholder="Meeting point, tiket, yang perlu dibawa">
+        </label>
+        <button type="submit" class="go w">Tambah ke jadwal</button>
+      </form>
+      <p class="note edit">Cek jadwal kereta pergi dan pulang, jam buka tempat wisata, dan harga tiket sebelum berangkat.</p>
+    </section>
+
+    <!-- TAB 2: PENGELUARAN -->
+    <section id="biaya" hidden>
+      <h2>Peserta</h2>
+      <div class="chips" id="people"></div>
+      <form id="fPerson" style="margin-top:8px">
+        <input id="pName" required maxlength="30" placeholder="Nama teman" aria-label="Nama teman">
+        <button type="submit">Tambah peserta</button>
+      </form>
+
+      <h2>Catat pengeluaran</h2>
+      <form id="fExp">
+        <label class="w">Untuk apa
+          <input id="eDesc" required maxlength="60" placeholder="Bensin, tol, tiket, makan siang">
+        </label>
+        <label>Jumlah (Rp)
+          <input id="eAmt" inputmode="numeric" required placeholder="150.000">
+        </label>
+        <label>Dibayar oleh
+          <select id="ePayer" required></select>
+        </label>
+        <div class="w">
+          <small style="margin-bottom:4px">Ditanggung siapa</small>
+          <div class="chips" id="eParts"></div>
+        </div>
+        <button type="submit" class="go w">Simpan pengeluaran</button>
+      </form>
+
+      <h2>Daftar pengeluaran</h2>
+      <ul class="rows" id="exps"></ul>
+    </section>
+
+    <!-- TAB 3: SPLIT BILL -->
+    <section id="bagi" hidden>
+      <h2>Total pengeluaran</h2>
+      <div class="total" id="total">Rp0</div>
+
+      <h2>Transfer yang perlu dilakukan</h2>
+      <ul class="rows" id="pays"></ul>
+
+      <h2>Saldo per orang</h2>
+      <ul class="rows" id="bals"></ul>
+
+      <p style="margin-top:20px">
+        <button type="button" class="go" id="copy">Salin ringkasan untuk WhatsApp</button>
+      </p>
+      <textarea id="copyBox" hidden rows="10" style="width:100%" readonly></textarea>
+    </section>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    function startApp() {
+      const $ = id => document.getElementById(id);
+      const el = (tag, text, cls) => {
+        const n = document.createElement(tag);
+        if (text != null) n.textContent = text;
+        if (cls) n.className = cls;
+        return n;
+      };
+      const rp = n => (n < 0 ? '-' : '') + 'Rp' + Math.abs(n).toLocaleString('id-ID');
+      const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+      const S = { trip: [], members: [], stops: [], expenses: [] };
+      const LOCAL_KEY = 'sehari-sukabumi-local';
+      let skip = new Set();
+      let db = null;
+      let auth = null;
+      let user = null;
+      let roomId = '';
+      let unsubs = [];
+
+      const say = t => {
+        const st = $('status');
+        if (!st) return;
+        st.textContent = t;
+        st.hidden = !t;
+      };
+
+      const nameOf = id => (S.members.find(m => m.id === id) || {}).name || '?';
+
+      function saveLocal() {
+        try {
+          localStorage.setItem(LOCAL_KEY, JSON.stringify(S));
+        } catch (e) {}
+      }
+
+      function loadLocal() {
+        try {
+          const raw = JSON.parse(localStorage.getItem(LOCAL_KEY));
+          if (raw) Object.assign(S, raw);
+        } catch (e) {}
+      }
+
+      function copyTextToClipboard(text, btn, defaultLabel) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch (e) {}
+        document.body.removeChild(ta);
+
+        if (ok && btn) {
+          btn.textContent = 'Tersalin!';
+          setTimeout(() => { btn.textContent = defaultLabel; }, 2000);
+        } else {
+          const box = $('copyBox');
+          if (box) {
+            box.value = text;
+            box.hidden = false;
+            box.select();
+          }
+        }
+      }
+
+      async function put(col, id, data) {
+        try {
+          if (db && user && roomId) {
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', `trip_${roomId}_${col}`, id);
+            await setDoc(ref, data);
+          } else {
+            S[col] = S[col].filter(x => x.id !== id).concat({ ...data, id });
+            saveLocal();
+            render();
+          }
+          return true;
+        } catch (e) {
+          say('Gagal menyimpan data. Pastikan koneksi internet lancar.');
+          return false;
+        }
+      }
+
+      async function del(col, id) {
+        try {
+          if (db && user && roomId) {
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', `trip_${roomId}_${col}`, id);
+            await deleteDoc(ref);
+          } else {
+            S[col] = S[col].filter(x => x.id !== id);
+            saveLocal();
+            render();
+          }
+        } catch (e) {
+          say('Gagal menghapus data.');
+        }
+      }
+
+      function delBtn(label, fn) {
+        const b = el('button', '✕', 'x');
+        b.type = 'button';
+        b.setAttribute('aria-label', 'Hapus ' + label);
+        let armed = 0;
+        b.onclick = () => {
+          if (armed) {
+            clearTimeout(armed);
+            fn();
+            return;
+          }
+          b.textContent = 'Hapus?';
+          armed = setTimeout(() => {
+            armed = 0;
+            b.textContent = '✕';
+          }, 3000);
+        };
+        return b;
+      }
+
+      function settle() {
+        const bal = {};
+        S.members.forEach(m => { bal[m.id] = 0; });
+        let total = 0;
+
+        S.expenses.forEach(e => {
+          const parts = (e.parts || []).filter(p => p in bal);
+          if (!parts.length || !(e.payer in bal)) return;
+          total += e.amount;
+          bal[e.payer] += e.amount;
+          const base = Math.floor(e.amount / parts.length);
+          const rest = e.amount - base * parts.length;
+          parts.forEach((p, i) => {
+            bal[p] -= base + (i < rest ? 1 : 0);
+          });
+        });
+
+        const owe = [];
+        const get = [];
+        Object.entries(bal).forEach(([id, v]) => {
+          if (v < 0) owe.push({ id, v: -v });
+          if (v > 0) get.push({ id, v });
+        });
+        owe.sort((a, b) => b.v - a.v);
+        get.sort((a, b) => b.v - a.v);
+
+        const pays = [];
+        let i = 0;
+        let j = 0;
+        while (i < owe.length && j < get.length) {
+          const x = Math.min(owe[i].v, get[j].v);
+          pays.push({ from: owe[i].id, to: get[j].id, amt: x });
+          owe[i].v -= x;
+          get[j].v -= x;
+          if (!owe[i].v) i++;
+          if (!get[j].v) j++;
+        }
+        return { bal, pays, total };
+      }
+
+      function fill(node, items, emptyText) {
+        if (!node) return;
+        node.replaceChildren(...(items.length ? items : [el('li', emptyText, 'empty')]));
+      }
+
+      function render() {
+        const t = S.trip.find(x => x.id === 'info') || {};
+        $('title').textContent = t.name || 'Sehari di Sukabumi';
+        const dateStr = t.date
+          ? new Date(t.date + 'T00:00:00').toLocaleDateString('id-ID', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric'
+            })
+          : 'Tanggal belum ditentukan';
+        $('sub').textContent = `${dateStr} · ${S.members.length} peserta`;
+
+        if ($('fTrip') && !$('fTrip').contains(document.activeElement)) {
+          $('tName').value = t.name || '';
+          $('tDate').value = t.date || '';
+        }
+
+        fill(
+          $('stops'),
+          [...S.stops]
+            .sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+            .map(s => {
+              const li = el('li');
+              const d = el('div', s.name);
+              if (s.note) d.append(el('small', s.note));
+              li.append(el('b', s.time || '--:--'), d, delBtn(s.name, () => del('stops', s.id)));
+              return li;
+            }),
+          'Jadwal masih kosong. Agenda yang ditambahkan akan tersusun otomatis menurut jam.'
+        );
+
+        const members = [...S.members].sort((a, b) => (a.at || 0) - (b.at || 0));
+        const peopleEl = $('people');
+        if (peopleEl) {
+          peopleEl.replaceChildren(
+            ...(members.length
+              ? members.map(m => {
+                  const c = el('span', m.name, 'chip');
+                  c.append(
+                    delBtn(m.name, () => {
+                      if (S.expenses.some(e => e.payer === m.id || (e.parts || []).includes(m.id))) {
+                        say(m.name + ' masih ada di daftar pengeluaran. Hapus pengeluarannya dulu.');
+                      } else {
+                        del('members', m.id);
+                      }
+                    })
+                  );
+                  return c;
+                })
+              : [el('span', 'Belum ada peserta. Tambahkan nama dulu sebelum mencatat pengeluaran.', 'note')])
+          );
+        }
+
+        const payerSel = $('ePayer');
+        if (payerSel) {
+          const prevPayer = payerSel.value;
+          payerSel.replaceChildren(
+            ...members.map(m => {
+              const o = el('option', m.name);
+              o.value = m.id;
+              return o;
+            })
+          );
+          if (members.some(m => m.id === prevPayer)) payerSel.value = prevPayer;
+        }
+
+        const partsEl = $('eParts');
+        if (partsEl) {
+          partsEl.replaceChildren(
+            ...members.map(m => {
+              const l = el('label', null, 'chip pick');
+              const c = el('input');
+              c.type = 'checkbox';
+              c.value = m.id;
+              c.checked = !skip.has(m.id);
+              c.onchange = () => (c.checked ? skip.delete(m.id) : skip.add(m.id));
+              l.style.display = 'inline-flex';
+              l.append(c, document.createTextNode(' ' + m.name));
+              return l;
+            })
+          );
+        }
+
+        fill(
+          $('exps'),
+          [...S.expenses]
+            .sort((a, b) => (b.at || 0) - (a.at || 0))
+            .map(e => {
+              const li = el('li');
+              const d = el('div', e.desc);
+              d.append(el('small', nameOf(e.payer) + ' bayar, dibagi: ' + (e.parts || []).map(nameOf).join(', ')));
+              li.append(d, el('span', rp(e.amount), 'amt'), delBtn(e.desc, () => del('expenses', e.id)));
+              return li;
+            }),
+          'Belum ada pengeluaran.'
+        );
+
+        const r = settle();
+        $('total').textContent = rp(r.total);
+        fill(
+          $('pays'),
+          r.pays.map(p => {
+            const li = el('li');
+            li.append(el('div', nameOf(p.from) + ' → ' + nameOf(p.to)), el('span', rp(p.amt), 'amt'));
+            return li;
+          }),
+          r.total ? 'Sudah impas, tidak ada yang perlu transfer.' : 'Catat pengeluaran dulu, hitungannya muncul di sini.'
+        );
+
+        fill(
+          $('bals'),
+          members.map(m => {
+            const v = r.bal[m.id] || 0;
+            const li = el('li');
+            const label = v > 0 ? 'terima ' + rp(v) : v < 0 ? 'bayar ' + rp(-v) : 'impas';
+            const cls = 'amt ' + (v > 0 ? 'plus' : v < 0 ? 'minus' : '');
+            li.append(el('div', m.name), el('span', label, cls));
+            return li;
+          }),
+          'Belum ada peserta.'
+        );
+      }
+
+      // Navigasi Tab
+      function tab(name) {
+        document.querySelectorAll('[data-tab]').forEach(b => {
+          const on = b.dataset.tab === name;
+          b.setAttribute('aria-selected', on);
+          const sec = $(b.dataset.tab);
+          if (sec) sec.hidden = !on;
+        });
+      }
+      document.querySelectorAll('[data-tab]').forEach(b => {
+        b.onclick = () => tab(b.dataset.tab);
+      });
+      tab('jadwal');
+
+      // Saran destinasi Sukabumi
+      const ideasEl = $('ideas');
+      if (ideasEl) {
+        [
+          'Kumpul & berangkat',
+          'Sarapan bubur ayam',
+          'Jembatan Gantung Situ Gunung',
+          'Curug Sawer',
+          'Danau Situ Gunung',
+          'Selabintana',
+          'Makan siang',
+          'Beli mochi Sukabumi',
+          'Perjalanan pulang'
+        ].forEach(n => {
+          const b = el('button', n, 'chip pick');
+          b.type = 'button';
+          b.onclick = () => {
+            $('sName').value = n;
+            $('sTime').focus();
+          };
+          ideasEl.append(b);
+        });
+      }
+
+      // Event Listener Formulir dengan pengamanan pengecekan elemen
+      const fTrip = $('fTrip');
+      if (fTrip) {
+        fTrip.onsubmit = async e => {
+          e.preventDefault();
+          const ok = await put('trip', 'info', {
+            name: $('tName').value.trim(),
+            date: $('tDate').value
+          });
+          if (ok) {
+            say('Info trip tersimpan.');
+            setTimeout(() => say(''), 2000);
+          }
+        };
+      }
+
+      const fStop = $('fStop');
+      if (fStop) {
+        fStop.onsubmit = async e => {
+          e.preventDefault();
+          const name = $('sName').value.trim();
+          if (!name) return;
+          const ok = await put('stops', uid(), {
+            time: $('sTime').value,
+            name,
+            note: $('sNote').value.trim()
+          });
+          if (ok) {
+            fStop.reset();
+            say('');
+          }
+        };
+      }
+
+      const fPerson = $('fPerson');
+      if (fPerson) {
+        fPerson.onsubmit = async e => {
+          e.preventDefault();
+          const name = $('pName').value.trim();
+          if (!name) return;
+          if (S.members.some(m => m.name.toLowerCase() === name.toLowerCase())) {
+            return say('Nama ' + name + ' sudah ada. Pakai nama lain supaya tidak tertukar.');
+          }
+          const ok = await put('members', uid(), { name, at: Date.now() });
+          if (ok) {
+            $('pName').value = '';
+            say('');
+          }
+        };
+      }
+
+      const fExp = $('fExp');
+      if (fExp) {
+        fExp.onsubmit = async e => {
+          e.preventDefault();
+          const amount = Number($('eAmt').value.replace(/\D/g, ''));
+          const desc = $('eDesc').value.trim();
+          const parts = [...$('eParts').querySelectorAll('input:checked')].map(c => c.value);
+
+          if (!S.members.length) return say('Tambahkan peserta dulu.');
+          if (!amount || !desc) return say('Isi keterangan dan jumlah yang lebih dari 0.');
+          if (!parts.length) return say('Pilih minimal satu orang yang menanggung.');
+
+          const ok = await put('expenses', uid(), {
+            desc,
+            amount,
+            payer: $('ePayer').value,
+            parts,
+            at: Date.now()
+          });
+          if (ok) {
+            $('eDesc').value = '';
+            $('eAmt').value = '';
+            say('');
+          }
+        };
+      }
+
+      // Format angka ribuan otomatis saat mengetik nominal Rupiah
+      const eAmt = $('eAmt');
+      if (eAmt) {
+        eAmt.oninput = () => {
+          const n = eAmt.value.replace(/\D/g, '');
+          eAmt.value = n ? Number(n).toLocaleString('id-ID') : '';
+        };
+      }
+
+      // Salin ringkasan untuk dibagikan ke WhatsApp
+      const copyBtn = $('copy');
+      if (copyBtn) {
+        copyBtn.onclick = () => {
+          const r = settle();
+          const text = [
+            '*' + $('title').textContent + '*',
+            $('sub').textContent,
+            ...(roomId ? ['Kode Trip: ' + roomId] : []),
+            '',
+            '*Jadwal:*',
+            ...([...S.stops].sort((a, b) => (a.time || '').localeCompare(b.time || '')).map(s => '• ' + s.time + ' - ' + s.name)),
+            '',
+            '*Total Pengeluaran:* ' + rp(r.total),
+            '*Transfer Split Bill:*',
+            ...(r.pays.length
+              ? r.pays.map(p => '• ' + nameOf(p.from) + ' → ' + nameOf(p.to) + ': ' + rp(p.amt))
+              : ['• Belum ada'])
+          ].join('\n');
+
+          copyTextToClipboard(text, copyBtn, 'Salin ringkasan untuk WhatsApp');
+        };
+      }
+
+      // Manajemen Room Kolaborasi
+      function updateRoomUI() {
+        const dot = $('syncDot');
+        const label = $('roomLabel');
+        const btnShare = $('btnShare');
+        const btnLeave = $('btnLeaveRoom');
+        const joinInput = $('joinCodeInput');
+
+        if (roomId && db && user) {
+          if (dot) dot.classList.add('live');
+          if (label) label.textContent = 'Live Trip: ' + roomId;
+          if (btnShare) btnShare.hidden = false;
+          if (btnLeave) btnLeave.hidden = false;
+          if (joinInput) joinInput.value = roomId;
+        } else {
+          if (dot) dot.classList.remove('live');
+          if (label) label.textContent = 'Mode Lokal (Offline)';
+          if (btnShare) btnShare.hidden = true;
+          if (btnLeave) btnLeave.hidden = true;
+        }
+      }
+
+      function detachListeners() {
+        unsubs.forEach(fn => {
+          try { fn(); } catch (e) {}
+        });
+        unsubs = [];
+      }
+
+      function connectRoom(code) {
+        const clean = (code || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+        if (!clean) return;
+        if (!db || !user) {
+          say('Koneksi cloud belum tersedia. Data tersimpan secara lokal.');
+          return;
+        }
+
+        detachListeners();
+        roomId = clean;
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('trip', roomId);
+          window.history.replaceState({}, '', url);
+        } catch (e) {}
+
+        updateRoomUI();
+        say('Menyambungkan ke trip ' + roomId + '...');
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const cols = ['trip', 'members', 'stops', 'expenses'];
+        let loaded = 0;
+
+        cols.forEach(col => {
+          const colRef = collection(db, 'artifacts', appId, 'public', 'data', `trip_${roomId}_${col}`);
+          const unsub = onSnapshot(
+            colRef,
+            snap => {
+              S[col] = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+              render();
+              loaded++;
+              if (loaded >= cols.length) say('');
+            },
+            () => {
+              say('Gagal menyinkronkan data. Periksa jaringanmu.');
+            }
+          );
+          unsubs.push(unsub);
+        });
+      }
+
+      function leaveRoom() {
+        detachListeners();
+        roomId = '';
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('trip');
+          window.history.replaceState({}, '', url);
+        } catch (e) {}
+        S.trip = [];
+        S.members = [];
+        S.stops = [];
+        S.expenses = [];
+        loadLocal();
+        updateRoomUI();
+        render();
+        say('Kembali ke mode lokal.');
+        setTimeout(() => say(''), 2000);
+      }
+
+      const btnNewRoom = $('btnNewRoom');
+      if (btnNewRoom) {
+        btnNewRoom.onclick = async () => {
+          const newCode = 'SMI-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+          const prevData = JSON.parse(JSON.stringify(S));
+          connectRoom(newCode);
+          if (roomId) {
+            for (const col of ['trip', 'members', 'stops', 'expenses']) {
+              for (const item of prevData[col] || []) {
+                const { id, ...rest } = item;
+                await put(col, id, rest);
+              }
+            }
+            say('Trip bersama dibuat! Bagikan kode ' + newCode + ' ke teman-temanmu.');
+          }
+        };
+      }
+
+      const btnJoinRoom = $('btnJoinRoom');
+      if (btnJoinRoom) {
+        btnJoinRoom.onclick = () => {
+          const code = $('joinCodeInput').value;
+          if (!code.trim()) return say('Masukkan kode trip terlebih dahulu.');
+          connectRoom(code);
+        };
+      }
+
+      const btnLeaveRoom = $('btnLeaveRoom');
+      if (btnLeaveRoom) {
+        btnLeaveRoom.onclick = leaveRoom;
+      }
+
+      const btnShare = $('btnShare');
+      if (btnShare) {
+        btnShare.onclick = () => {
+          const shareUrl = window.location.href;
+          const inviteText = `Yuk gabung atur jadwal & split bill trip "${$('title').textContent}"!\nKode Trip: *${roomId}*\nLink: ${shareUrl}`;
+          copyTextToClipboard(inviteText, btnShare, 'Salin Link / Kode');
+        };
+      }
+
+      // Inisialisasi Firebase Auth & Firestore secara berurutan
+      async function initFirebase() {
+        try {
+          const firebaseConfig = {
+            apiKey: "AIzaSyDTCzfOkF4I9EVwA1ZHVcw_KhZbpHNGBAc",
+            authDomain: "one-day-trip-sukabumi.firebaseapp.com",
+            projectId: "one-day-trip-sukabumi",
+            storageBucket: "one-day-trip-sukabumi.firebasestorage.app",
+            messagingSenderId: "31564208977",
+            appId: "1:31564208977:web:2d0b969359d938e1269170"
+          };
+          const app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+          user = auth.currentUser;
+
+          const params = new URLSearchParams(window.location.search);
+          const urlTrip = params.get('trip');
+          if (urlTrip) {
+            connectRoom(urlTrip);
+          } else {
+            loadLocal();
+            updateRoomUI();
+            render();
+          }
+        } catch (e) {
+          loadLocal();
+          updateRoomUI();
+          render();
+        }
+      }
+
+      loadLocal();
+      render();
+      initFirebase();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', startApp);
+    } else {
+      startApp();
+    }
+  </script>
+</body>
+</html>
