@@ -544,6 +544,53 @@
       padding: 6px 10px;
       font-size: 0.88rem;
     }
+
+    /* Styling Scan Struk (AI Receipt Scanner) */
+    .scan-box {
+      background: var(--card);
+      border: 1.5px dashed var(--sun);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 16px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .scan-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .scan-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    .scan-item {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      background: var(--bg);
+      display: grid;
+      gap: 8px;
+    }
+
+    .scan-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+
+    .scan-item-top input {
+      padding: 5px 8px;
+      font-size: 0.92rem;
+    }
   </style>
 </head>
 <body>
@@ -632,7 +679,38 @@
         <button type="submit">Tambah peserta</button>
       </form>
 
-      <h2>Catat pengeluaran</h2>
+      <h2>Scan struk makan (Otomatis per menu)</h2>
+      <div class="scan-box">
+        <div class="scan-head">
+          <div>
+            <strong>Foto / Upload Struk Restoran</strong>
+            <small>Otomatis membaca daftar menu & membagi pajak/servis secara merata</small>
+          </div>
+          <label class="go" style="padding:8px 14px;border-radius:10px;cursor:pointer;color:var(--onsun);font-weight:700;font-size:0.9rem;display:inline-flex;align-items:center;gap:6px">
+            📷 Pilih / Foto Struk
+            <input type="file" id="receiptFile" accept="image/*" hidden>
+          </label>
+        </div>
+        <p class="note" id="scanStatus" hidden style="margin:0"></p>
+        <div id="scanResult" hidden>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+            <label>Nama Tempat / Resto
+              <input id="scanMerchant" placeholder="Makan Siang">
+            </label>
+            <label>Dibayar oleh
+              <select id="scanPayer"></select>
+            </label>
+          </div>
+          <small style="margin-bottom:4px">Pilih teman yang memesan tiap menu:</small>
+          <div class="scan-list" id="scanItems"></div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button type="button" class="go" id="btnSaveScan" style="flex:1">Simpan Semua Menu ke Pengeluaran</button>
+            <button type="button" class="secondary" id="btnCancelScan">Batal</button>
+          </div>
+        </div>
+      </div>
+
+      <h2>Catat pengeluaran manual</h2>
       <form id="fExp">
         <label class="w">Untuk apa
           <input id="eDesc" required maxlength="60" placeholder="Bensin, tol, tiket, makan siang">
@@ -910,6 +988,20 @@
             })
           );
           if (members.some(m => m.id === prevPayer)) payerSel.value = prevPayer;
+        }
+
+        const scanPayerSel = $('scanPayer');
+        if (scanPayerSel) {
+          const prevScanPayer = scanPayerSel.value;
+          scanPayerSel.replaceChildren(
+            ...members.map(m => {
+              const o = el('option', m.name);
+              o.value = m.id;
+              return o;
+            })
+          );
+          if (members.some(m => m.id === prevScanPayer)) scanPayerSel.value = prevScanPayer;
+          renderScanItems();
         }
 
         const partsEl = $('eParts');
@@ -1245,6 +1337,248 @@
           const shareUrl = window.location.href;
           const inviteText = `Yuk gabung atur jadwal & split bill trip "${$('title').textContent}"!\nKode Trip: *${roomId}*\nLink: ${shareUrl}`;
           copyTextToClipboard(inviteText, btnShare, 'Salin Link / Kode');
+        };
+      }
+
+      // =====================================================================
+      // FITUR SCAN STRUK (GEMINI VISION AI) UNTUK SPLIT BILL PER MENU
+      // =====================================================================
+      let scannedItems = [];
+
+      function setScanStatus(msg) {
+        const elSt = $('scanStatus');
+        if (!elSt) return;
+        elSt.textContent = msg;
+        elSt.hidden = !msg;
+      }
+
+      function renderScanItems() {
+        const wrap = $('scanItems');
+        if (!wrap) return;
+        const members = [...S.members].sort((a, b) => (a.at || 0) - (b.at || 0));
+
+        wrap.replaceChildren(
+          ...scannedItems.map((item, idx) => {
+            const box = el('div', null, 'scan-item');
+            const top = el('div', null, 'scan-item-top');
+
+            const nameInp = el('input');
+            nameInp.value = item.name;
+            nameInp.style.flex = '1';
+            nameInp.onchange = () => { item.name = nameInp.value.trim() || item.name; };
+
+            const priceInp = el('input');
+            priceInp.value = item.price.toLocaleString('id-ID');
+            priceInp.style.width = '115px';
+            priceInp.style.textAlign = 'right';
+            priceInp.inputMode = 'numeric';
+            priceInp.oninput = () => {
+              const num = Number(priceInp.value.replace(/\D/g, ''));
+              item.price = num;
+              priceInp.value = num ? num.toLocaleString('id-ID') : '';
+            };
+
+            const rmBtn = el('button', '✕', 'x');
+            rmBtn.type = 'button';
+            rmBtn.onclick = () => {
+              scannedItems.splice(idx, 1);
+              if (!scannedItems.length) $('scanResult').hidden = true;
+              else renderScanItems();
+            };
+
+            top.append(nameInp, priceInp, rmBtn);
+
+            const chips = el('div', null, 'chips');
+            if (!members.length) {
+              chips.append(el('small', 'Tambahkan nama peserta dulu di atas agar bisa dipilih.'));
+            } else {
+              members.forEach(m => {
+                const lbl = el('label', null, 'chip pick');
+                lbl.style.padding = '4px 10px';
+                lbl.style.fontSize = '0.84rem';
+                const cb = el('input');
+                cb.type = 'checkbox';
+                cb.checked = item.parts.includes(m.id);
+                cb.onchange = () => {
+                  if (cb.checked) {
+                    if (!item.parts.includes(m.id)) item.parts.push(m.id);
+                  } else {
+                    item.parts = item.parts.filter(id => id !== m.id);
+                  }
+                };
+                lbl.append(cb, document.createTextNode(' ' + m.name));
+                chips.append(lbl);
+              });
+            }
+
+            box.append(top, chips);
+            return box;
+          })
+        );
+      }
+
+      function compressImageToBase64(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = ev => {
+            const img = new Image();
+            img.onload = () => {
+              const maxW = 1024;
+              const scale = img.width > maxW ? maxW / img.width : 1;
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.round(img.width * scale);
+              canvas.height = Math.round(img.height * scale);
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+              resolve(dataUrl.split(',')[1]);
+            };
+            img.onerror = reject;
+            img.src = ev.target.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function analyzeReceiptWithGemini(base64Data) {
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        const prompt = "Baca struk pembayaran/makanan ini dengan teliti. Ekstrak nama restoran/tempat dan daftar setiap item pesanan beserta total harga per baris (dalam Rupiah bulat tanpa desimal). Jika ada pajak (PB1/PPN), service charge, atau ongkir, bagikan nilainya secara proporsional ke dalam harga masing-masing item makanan/minuman agar total seluruh item sama dengan Grand Total struk.";
+
+        const payload = {
+          contents: [{
+            role: "user",
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType: "image/jpeg", data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "OBJECT",
+              properties: {
+                merchant: { type: "STRING" },
+                items: {
+                  type: "ARRAY",
+                  items: {
+                    type: "OBJECT",
+                    properties: {
+                      name: { type: "STRING" },
+                      price: { type: "NUMBER" }
+                    },
+                    required: ["name", "price"]
+                  }
+                }
+              },
+              required: ["merchant", "items"]
+            }
+          }
+        };
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const res = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (res.ok) {
+            const json = await res.json();
+            const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) throw new Error('Respon kosong');
+            return JSON.parse(rawText);
+          }
+          await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt)));
+        }
+        throw new Error('Gagal memproses struk');
+      }
+
+      const receiptInput = $('receiptFile');
+      if (receiptInput) {
+        receiptInput.onchange = async e => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          if (!S.members.length) {
+            say('Tambahkan daftar nama peserta dulu sebelum scan struk.');
+            receiptInput.value = '';
+            return;
+          }
+
+          $('scanResult').hidden = true;
+          setScanStatus('⏳ Sedang membaca struk & menghitung pajak...');
+
+          try {
+            const base64 = await compressImageToBase64(file);
+            const parsed = await analyzeReceiptWithGemini(base64);
+
+            $('scanMerchant').value = parsed.merchant || 'Makan Bersama';
+            const allMemberIds = S.members.map(m => m.id);
+            scannedItems = (parsed.items || [])
+              .filter(it => it.price > 0)
+              .map(it => ({
+                name: it.name,
+                price: Math.round(it.price),
+                parts: [...allMemberIds]
+              }));
+
+            if (!scannedItems.length) {
+              setScanStatus('Tidak ada item harga yang terbaca. Coba foto ulang lebih jelas.');
+            } else {
+              setScanStatus('');
+              $('scanResult').hidden = false;
+              renderScanItems();
+            }
+          } catch (err) {
+            setScanStatus('Gagal memindai struk otomatis. Pastikan gambar jelas & coba lagi.');
+          } finally {
+            receiptInput.value = '';
+          }
+        };
+      }
+
+      const btnSaveScan = $('btnSaveScan');
+      if (btnSaveScan) {
+        btnSaveScan.onclick = async () => {
+          const payer = $('scanPayer').value;
+          const merchant = $('scanMerchant').value.trim();
+          if (!payer) return say('Pilih siapa yang membayar struk ini.');
+
+          const invalid = scannedItems.find(it => !it.parts.length);
+          if (invalid) return say(`Pilih minimal 1 pemesan untuk menu "${invalid.name}".`);
+
+          btnSaveScan.disabled = true;
+          btnSaveScan.textContent = 'Menyimpan...';
+
+          const now = Date.now();
+          for (let i = 0; i < scannedItems.length; i++) {
+            const it = scannedItems[i];
+            if (it.price <= 0) continue;
+            const label = merchant ? `${it.name} (${merchant})` : it.name;
+            await put('expenses', uid(), {
+              desc: label,
+              amount: it.price,
+              payer,
+              parts: it.parts,
+              at: now + i
+            });
+          }
+
+          scannedItems = [];
+          $('scanResult').hidden = true;
+          btnSaveScan.disabled = false;
+          btnSaveScan.textContent = 'Simpan Semua Menu ke Pengeluaran';
+          say('Semua item struk berhasil masuk ke split bill!');
+          setTimeout(() => say(''), 3000);
+        };
+      }
+
+      const btnCancelScan = $('btnCancelScan');
+      if (btnCancelScan) {
+        btnCancelScan.onclick = () => {
+          scannedItems = [];
+          $('scanResult').hidden = true;
+          setScanStatus('');
         };
       }
 
