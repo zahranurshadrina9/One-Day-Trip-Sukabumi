@@ -1206,11 +1206,6 @@
       // Filter ketat agar baris NPWP (sering terbaca NPUP), Uang Muka, alamat, dan total tidak masuk sebagai menu
       const skipKeywords = /subtotal|sub\s*total|grand\s*total|total|belan[ij]a|bayar|kembali|tunai|hon\s*tunrl|cash|qris|uang\s*muka|uangmuka|u\s*muka|sisa\s*pembayaran|sisapembayaran|jumlah\s*disc|jumlahpis|voucher|diskon|cancel|omcel|pb1|ppn|fpn|dpp\s*=|pph\s*=|pajak|harga\s*jual|anda\s*hemat|anca\s*hewrt|service|layanan|pengiriman|pengemasan|ongkir|transfer|rekening|trxid|trxtd|bri-|qr\s*mpm|or\s*mph|purchase|poinku|link\s*kritik|npwp|npup|npvr|telepon|telp|pemesan|ekspedisi|tanggal|nama\s*barang|nema\s*barang|kuantiti|harga\s*satuan|jl\.|jalan|raya|pasiaran|bogor|jakarta|bandung|ciputat|tangerang|kel\.|kec\./i;
 
-      // Pola berhenti: pada struk ritel (Indomaret/Alfamart/Resto), semua baris setelah TOTAL / NON TUNAI / PPN / QR tidak boleh dibaca sebagai menu
-      const stopKeywords = /total\s*belan[ij]a|grand\s*total|non\s*tunai|hon\s*tunrl|anda\s*hemat|anca\s*hewrt|harga\s*jual|dpp\s*=|trxid|trxtd|qr\s*mpm|or\s*mph|poinku/i;
-      // Filter ketat agar baris NPWP (sering terbaca NPUP), Uang Muka, alamat, pembayaran, dan total tidak masuk sebagai menu
-      const skipKeywords = /subtotal|sub\s*total|grand\s*total|total|bayar|kembali|tunai|non\s*tunai|hon\s*tunrl|cash|qris|anda\s*hemat|anca\s*hewrt|harga\s*jual|uang\s*muka|uangmuka|u\s*muka|sisa\s*pembayaran|sisapembayaran|jumlah\s*disc|jumlahpis|cancel|eer\s*omcel|voucher|diskon|pb1|ppn|fpn|dpp\s*=|pajak|service|layanan|pengiriman|pengemasan|ongkir|transfer|rekening|qr\s*mpm|or\s*mph|trxid|trxtd|purchase|poinku|link\s*kritik|npwp|npup|npvr|telepon|telp|pemesan|ekspedisi|tanggal|nama\s*barang|nema\s*barang|kuantiti|harga\s*satuan|jl\.|jalan|raya|pasiaran|bogor|jakarta|bandung|kel\.|kec\./i;
-
       // Kata kunci penanda berakhirnya daftar barang pada berbagai jenis struk
       const stopSectionKeywords = /total\s*belanja|total\s*belania|grand\s*total|non\s*tunai|hon\s*tunrl|anda\s*hemat|anca\s*hewrt|harga\s*jual|uang\s*muka|uangmuka|sisa\s*pembayaran|sisapembayaran|jumlah\s*disc|jumlahpis|telah\s*diperiksa|qr\s*mpm|or\s*mph|trxid|trxtd|purchase\s*:/i;
 
