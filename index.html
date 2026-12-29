@@ -392,6 +392,7 @@
       <div class="flex gap-2">
         <input id="joinRoomInput" type="text" class="inp uppercase max-w-[200px]" placeholder="KODE TRIP" />
         <button id="btnJoinTrip" type="button" class="btn-secondary text-xs shrink-0">Gabung Trip</button>
+        <button id="btnDeleteActiveTrip" type="button" class="btn-secondary text-xs shrink-0 text-red-300 border-red-400/30 hover:border-red-400">Hapus Trip</button>
       </div>
       <div id="savedTripsList" class="flex flex-wrap gap-1.5 pt-1"></div>
     </div>
@@ -562,22 +563,22 @@
 
     <!-- TAB 4: RINGKASAN PATUNGAN -->
     <section id="tab-ringkasan" class="hidden space-y-4">
-      <div class="card p-4 sm:p-5 space-y-2">
-        <div class="text-xs text-[#9eb3ac]">Total Pengeluaran Acara</div>
-        <div id="summaryTotalAll" class="text-2xl font-extrabold text-amber-300">Rp0</div>
+  <!-- Modal Konfirmasi Hapus Trip -->
+  <div id="deleteTripModal" class="split-modal-backdrop" role="dialog" aria-modal="true">
+    <div class="split-modal-sheet space-y-4">
+      <div class="split-modal-header mb-0">
+        <div class="split-modal-title text-red-300">Hapus Seluruh Data Trip?</div>
+        <button type="button" class="split-modal-close" id="closeDeleteTripModal">&times;</button>
       </div>
-
-      <div class="card p-4 sm:p-5 space-y-3">
-        <h3 class="font-bold text-sm">Rincian per Peserta</h3>
-        <div id="summaryPerPerson" class="space-y-2"></div>
+      <p id="deleteTripDesc" class="text-xs text-[#9eb3ac] leading-relaxed">
+        Semua data di dalam trip ini (peserta, jadwal, dan pengeluaran) akan dihapus permanen.
+      </p>
+      <div class="flex gap-2">
+        <button type="button" id="cancelDeleteTripBtn" class="btn-secondary flex-1">Batal</button>
+        <button type="button" id="confirmDeleteTripBtn" class="btn-primary flex-1 !bg-red-500 !text-white">Ya, Hapus</button>
       </div>
-
-      <div class="card p-4 sm:p-5 space-y-3">
-        <h3 class="font-bold text-sm">Siapa Bayar ke Siapa</h3>
-        <div id="summarySettlements" class="space-y-2"></div>
-      </div>
-    </section>
-  </main>
+    </div>
+  </div>
 
   <!-- Modal Edit Jadwal -->
   <div id="editSchedModal" class="split-modal-backdrop" role="dialog" aria-modal="true">
@@ -727,6 +728,41 @@
 
     document.getElementById('joinRoomInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') document.getElementById('btnJoinTrip').click();
+    });
+
+    // ===== HAPUS TRIP / AGENDA AKTIF =====
+    const deleteTripModal = document.getElementById('deleteTripModal');
+    document.getElementById('btnDeleteActiveTrip').addEventListener('click', () => {
+      const tripLabel = state.eventName ? `${activeCode} (${state.eventName})` : activeCode;
+      document.getElementById('deleteTripDesc').innerHTML =
+        `Semua data di dalam trip <b class="text-white">${tripLabel}</b> (daftar peserta, jadwal, dan pengeluaran) akan dihapus secara permanen.`;
+      deleteTripModal.classList.add('open');
+    });
+
+    function closeDeleteTrip() {
+      deleteTripModal.classList.remove('open');
+    }
+    document.getElementById('closeDeleteTripModal').addEventListener('click', closeDeleteTrip);
+    document.getElementById('cancelDeleteTripBtn').addEventListener('click', closeDeleteTrip);
+    deleteTripModal.addEventListener('click', (e) => {
+      if (e.target.id === 'deleteTripModal') closeDeleteTrip();
+    });
+
+    document.getElementById('confirmDeleteTripBtn').addEventListener('click', () => {
+      const deletedCode = activeCode;
+      delete allTrips[deletedCode];
+      const remainingCodes = Object.keys(allTrips);
+      if (remainingCodes.length > 0) {
+        activeCode = remainingCodes[0];
+        state = allTrips[activeCode];
+      } else {
+        activeCode = 'TRP-LOKAL';
+        allTrips[activeCode] = makeEmptyTrip(activeCode);
+        state = allTrips[activeCode];
+      }
+      closeDeleteTrip();
+      saveState();
+      showToast(`Trip ${deletedCode} berhasil dihapus.`);
     });
 
     document.getElementById('btnSaveInfo').addEventListener('click', () => {
@@ -1109,13 +1145,21 @@
     // ===== PARSER STRUK MULTI-FORMAT (DIGITAL, KASIR, DELIVERY, INVOICE TABEL) =====
     function parseIndonesianPrice(str) {
       if (!str) return 0;
-      let clean = str.replace(/[Rp\s|[\]{}£]/gi, '').replace(/,00$/, '').replace(/\.00$/, '');
+      // Hapus simbol mata uang, spasi, karakter tabel, dan desimal ,00 / .00 di akhir
+      let clean = String(str)
+        .replace(/[Rp\s|[\]{}£¢§_]/gi, '')
+        .replace(/[.,]\d{2}$/, '');
+      // Hapus pemisah ribuan titik/koma dan ambil angka saja
       clean = clean.replace(/[.,](?=\d{3}\b)/g, '').replace(/[^\d]/g, '');
       return parseInt(clean, 10) || 0;
     }
 
     function parseIndonesianReceiptText(rawText) {
-      const lines = rawText.split('\n').map(l => l.replace(/[|[\]{}£]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const lines = rawText
+        .split('\n')
+        .map(l => l.replace(/[|[\]{}£¢§_]+/g, ' ').replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+
       let place = '';
       const items = [];
       let extra = 0;
@@ -1128,12 +1172,15 @@
         }
       }
 
-      // Filter ketat agar baris NPWP (sering terbaca NPUP), Uang Muka (sering tanpa spasi), dan total tidak masuk sebagai menu
-      const skipKeywords = /subtotal|sub\s*total|grand\s*total|total|bayar|kembali|tunai|cash|qris|uang\s*muka|u\s*muka|sisa\s*pembayaran|jumlah\s*disc|voucher|diskon|pb1|ppn|pajak|service|layanan|pengiriman|pengemasan|ongkir|transfer|rekening|link\s*kritik|npwp|npup|npvr|telepon|telp|pemesan|ekspedisi|tanggal/i;
+      // Filter ketat agar baris NPWP (sering terbaca NPUP), Uang Muka, dan total tidak masuk sebagai menu
+      const skipKeywords = /subtotal|sub\s*total|grand\s*total|total|bayar|kembali|tunai|cash|qris|uang\s*muka|u\s*muka|sisa\s*pembayaran|jumlah\s*disc|voucher|diskon|pb1|ppn|pajak|service|layanan|pengiriman|pengemasan|ongkir|transfer|rekening|link\s*kritik|npwp|npup|npvr|telepon|telp|pemesan|ekspedisi|tanggal|nama\s*barang|kuantiti|harga\s*satuan/i;
+
+      // Pola harga: mendukung 1.415.250,00 | 15.000 | Rp44.900 | 1 415 250 | maupun 15000 (tanpa titik)
+      const priceRegex = /(?:Rp\.?\s*)?(?:\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{2})?|\d{4,8}(?:[.,]\d{2})?)/gi;
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
-        const priceMatches = line.match(/(?:Rp\.?\s*)?\d{1,3}(?:[.,]\d{3})+(?:[.,]00)?/gi);
+        const priceMatches = line.match(priceRegex);
 
         if (/voucher|diskon|disc/i.test(line) && priceMatches) {
           discount += parseIndonesianPrice(priceMatches[priceMatches.length - 1]);
@@ -1146,14 +1193,22 @@
         if (skipKeywords.test(line)) continue;
 
         if (priceMatches && priceMatches.length > 0) {
-          const price = parseIndonesianPrice(priceMatches[priceMatches.length - 1]);
-          if (price >= 500) {
-            let name = line.replace(priceMatches[priceMatches.length - 1], '').replace(/Rp\.?/gi, '').trim();
-            // Bersihkan nomor urut tabel, kuantiti, satuan, dan sisa angka harga satuan di tengah baris
-            name = name.replace(/^\d+\s*x?\s*/i, '')
-                       .replace(/\s+\d+\s*(pcs|porsi|box|pack|pax|btl|cup|x)?\b.*$/i, '')
-                       .replace(/\s+\d{1,3}(?:[.,]\d{3})+.*$/i, '')
-                       .trim();
+          const lastMatch = priceMatches[priceMatches.length - 1];
+          const price = parseIndonesianPrice(lastMatch);
+          // Abaikan angka yang terlalu kecil atau terlalu besar seperti nomor telepon/tanggal
+          if (price >= 500 && price <= 50000000) {
+            let name = line
+              .replace(lastMatch, '')
+              .replace(/Rp\.?/gi, '')
+              .trim();
+            // Bersihkan nomor urut tabel, kuantiti, satuan, dan sisa angka harga di tengah baris
+            name = name
+              .replace(/^\d+\s*x?\s*/i, '')
+              .replace(/\s+\d+\s*(pcs|porsi|box|pack|pax|btl|cup|x)?\b.*$/i, '')
+              .replace(/\s+\d{1,3}(?:[.,]\d{3})+.*$/i, '')
+              .replace(/[\-:]+$/, '')
+              .trim();
+
             if (name.length >= 2 && /[a-zA-Z]{2,}/.test(name)) {
               items.push({ name, price, shares: null, mode: 'equal', portions: null });
             }
