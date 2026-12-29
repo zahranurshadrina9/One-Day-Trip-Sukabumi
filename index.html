@@ -1204,7 +1204,15 @@
       }
 
       // Filter ketat agar baris NPWP (sering terbaca NPUP), Uang Muka, alamat, dan total tidak masuk sebagai menu
-      const skipKeywords = /subtotal|sub\s*total|grand\s*total|total|bayar|kembali|tunai|cash|qris|uang\s*muka|uangmuka|u\s*muka|sisa\s*pembayaran|sisapembayaran|jumlah\s*disc|jumlahpis|voucher|diskon|pb1|ppn|pajak|service|layanan|pengiriman|pengemasan|ongkir|transfer|rekening|link\s*kritik|npwp|npup|npvr|telepon|telp|pemesan|ekspedisi|tanggal|nama\s*barang|nema\s*barang|kuantiti|harga\s*satuan|jl\.|jalan|raya|pasiaran|bogor|jakarta|bandung|kel\.|kec\./i;
+      const skipKeywords = /subtotal|sub\s*total|grand\s*total|total|belan[ij]a|bayar|kembali|tunai|hon\s*tunrl|cash|qris|uang\s*muka|uangmuka|u\s*muka|sisa\s*pembayaran|sisapembayaran|jumlah\s*disc|jumlahpis|voucher|diskon|cancel|omcel|pb1|ppn|fpn|dpp\s*=|pph\s*=|pajak|harga\s*jual|anda\s*hemat|anca\s*hewrt|service|layanan|pengiriman|pengemasan|ongkir|transfer|rekening|trxid|trxtd|bri-|qr\s*mpm|or\s*mph|purchase|poinku|link\s*kritik|npwp|npup|npvr|telepon|telp|pemesan|ekspedisi|tanggal|nama\s*barang|nema\s*barang|kuantiti|harga\s*satuan|jl\.|jalan|raya|pasiaran|bogor|jakarta|bandung|ciputat|tangerang|kel\.|kec\./i;
+
+      // Pola berhenti: pada struk ritel (Indomaret/Alfamart/Resto), semua baris setelah TOTAL / NON TUNAI / PPN / QR tidak boleh dibaca sebagai menu
+      const stopKeywords = /total\s*belan[ij]a|grand\s*total|non\s*tunai|hon\s*tunrl|anda\s*hemat|anca\s*hewrt|harga\s*jual|dpp\s*=|trxid|trxtd|qr\s*mpm|or\s*mph|poinku/i;
+      // Filter ketat agar baris NPWP (sering terbaca NPUP), Uang Muka, alamat, pembayaran, dan total tidak masuk sebagai menu
+      const skipKeywords = /subtotal|sub\s*total|grand\s*total|total|bayar|kembali|tunai|non\s*tunai|hon\s*tunrl|cash|qris|anda\s*hemat|anca\s*hewrt|harga\s*jual|uang\s*muka|uangmuka|u\s*muka|sisa\s*pembayaran|sisapembayaran|jumlah\s*disc|jumlahpis|cancel|eer\s*omcel|voucher|diskon|pb1|ppn|fpn|dpp\s*=|pajak|service|layanan|pengiriman|pengemasan|ongkir|transfer|rekening|qr\s*mpm|or\s*mph|trxid|trxtd|purchase|poinku|link\s*kritik|npwp|npup|npvr|telepon|telp|pemesan|ekspedisi|tanggal|nama\s*barang|nema\s*barang|kuantiti|harga\s*satuan|jl\.|jalan|raya|pasiaran|bogor|jakarta|bandung|kel\.|kec\./i;
+
+      // Kata kunci penanda berakhirnya daftar barang pada berbagai jenis struk
+      const stopSectionKeywords = /total\s*belanja|total\s*belania|grand\s*total|non\s*tunai|hon\s*tunrl|anda\s*hemat|anca\s*hewrt|harga\s*jual|uang\s*muka|uangmuka|sisa\s*pembayaran|sisapembayaran|jumlah\s*disc|jumlahpis|telah\s*diperiksa|qr\s*mpm|or\s*mph|trxid|trxtd|purchase\s*:/i;
 
       // Pola harga: mendukung 1.415.250,00 | 1.415.25000 | 15.000 | Rp44.900 | 1 415 250 | maupun 15000
       const priceRegex = /(?:Rp\.?\s*)?(?:\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{2}|\d{2})?|\d{4,9}(?:[.,]\d{2})?)/gi;
@@ -1217,9 +1225,9 @@
         const line = lines[i];
         const priceMatches = line.match(priceRegex);
 
-        // Jika dalam mode nota tabel, berhenti saat mencapai baris total (Uang Muka / Sisa pembayaran)
-        if (tableHeaderIdx !== -1) {
-          if (/uang\s*muka|uangmuka|sisa\s*pembayaran|sisapembayaran|jumlah\s*disc|jumlahpis|telah\s*diperiksa/i.test(line)) break;
+        // Berhenti otomatis jika sudah melewati daftar menu/barang (hanya setelah minimal 1 item terbaca atau di mode nota tabel)
+        if ((tableHeaderIdx !== -1 || items.length > 0) && stopSectionKeywords.test(line)) {
+          break;
         }
 
         if (/voucher|diskon|disc/i.test(line) && priceMatches) {
@@ -1234,16 +1242,23 @@
 
         if (priceMatches && priceMatches.length > 0) {
           const lastMatch = priceMatches[priceMatches.length - 1];
-          const price = parseIndonesianPrice(lastMatch);
+          let price = parseIndonesianPrice(lastMatch);
           // Abaikan angka yang terlalu kecil atau terlalu besar seperti nomor telepon/tanggal
           if (price >= 500 && price <= 50000000) {
-            // Khusus baris bernomor di nota tabel: "1 ROTI UNYIL 765 PCS 1.850 1.415.250 1.415.250,00"
+            // 1. Format nota tabel bernomor: "1 ROTI UNYIL 765 PCS 1.850 1.415.250 1.415.250,00"
             const invoiceRowMatch = line.match(/^\d+\s+(.+?)\s+(\d+)\s*(pcs|porsi|box|pack|pax|btl|cup|kg|gr|dus|lembar)\b/i);
+            // 2. Format struk minimarket/resto: "NAMA BARANG  QTY  HARGA_SATUAN  TOTAL"
+            const retailRowMatch = line.match(/^([A-Za-z][A-Za-z0-9\s/.\-&()]+?)\s+(\d{1,3})\s+(\d{3,7}(?:[.,]\d{2})?)\s+(\d{1,3}(?:[.,]\d{3})+|\d{3,7})/);
             let name = '';
             let qty = 1;
             if (invoiceRowMatch) {
               name = invoiceRowMatch[1].trim();
               qty = Math.max(1, parseInt(invoiceRowMatch[2], 10) || 1);
+            } else if (retailRowMatch) {
+              name = retailRowMatch[1].trim();
+              qty = Math.max(1, parseInt(retailRowMatch[2], 10) || 1);
+              const parsedTotal = parseIndonesianPrice(retailRowMatch[4]);
+              if (parsedTotal >= 500) price = parsedTotal;
             } else {
               const qtyMatch = line.match(/^(\d+)\s*x?\s+/i);
               if (qtyMatch && parseInt(qtyMatch[1], 10) < 1000) {
