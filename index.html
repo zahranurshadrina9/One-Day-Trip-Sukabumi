@@ -568,12 +568,15 @@
       gap: 10px;
     }
 
-    .scan-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+    label.go {
+      background: var(--sun);
+      color: var(--onsun) !important;
+      border: 1px solid var(--sun);
+    }
+
+    label.go:hover {
+      background: var(--sun-hover);
+      border-color: var(--sun-hover);
     }
 
     .scan-head-btns {
@@ -745,7 +748,7 @@
             <small>Bisa foto struk otomatis atau isi manual daftar pesanan per orang</small>
           </div>
           <div class="scan-head-btns">
-            <label class="go" style="padding:8px 13px;border-radius:10px;cursor:pointer;color:var(--onsun);font-weight:700;font-size:0.88rem;display:inline-flex;align-items:center;gap:6px">
+            <label class="go" style="padding:8px 13px;border-radius:10px;cursor:pointer;font-weight:700;font-size:0.88rem;display:inline-flex;align-items:center;gap:6px">
               📷 Foto / Upload Struk
               <input type="file" id="receiptFile" accept="image/*" hidden>
             </label>
@@ -1692,21 +1695,10 @@
             }
           }
 
-          if (!grandTotal && endPriceMatch && i + 1 < lines.length && /sudah termasuk pajak/i.test(lines[i + 1])) {
-            grandTotal = parsePrice(endPriceMatch[2]);
-            pendingName = '';
-            continue;
-          }
-
-          if (skipWords.test(line)) {
-            pendingName = '';
-            continue;
-          }
-
-          // Pola Tabel Invoice ("1 ROTI UNYIL 765 PCS 1.850 1.415.250 1.415.250,00")
-          const invoiceRowMatch = line.match(/^\d+\s+([a-zA-Z][a-zA-Z0-9\s&'()./+-]{2,}?)\s+(\d+)\s+(?:pcs|box|dus|kg|pax|porsi|paket|unit|set|lbr|bks|bh)\b.*?(\d{1,3}(?:[.,]\d{3})+(?:,\d{2})?|\d{4,9}(?:,\d{2})?)\s*$/i);
+          // Pola Tabel Invoice yang lebih fleksibel terhadap hasil OCR ("1 ROTI UNYIL 765 PCS 1.850 1.415.250 1.415.250,00")
+          const invoiceRowMatch = line.match(/(?:^|\s)[1-9Iil]\s+([a-zA-Z][a-zA-Z0-9\s&'()./+-]{2,}?)\s+(\d{1,4})\s+(?:pcs|box|dus|kg|pax|porsi|paket|unit|set|lbr|bks|bh|pcss?)\b.*?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d{4,9}(?:[.,]\d{2})?)\s*$/i);
           if (invoiceRowMatch) {
-            const name = invoiceRowMatch[1].trim();
+            const name = invoiceRowMatch[1].replace(/\s+/g, ' ').trim();
             const qty = Math.max(1, parseInt(invoiceRowMatch[2], 10));
             const lineTotal = parsePrice(invoiceRowMatch[3]);
             if (lineTotal >= 500) {
@@ -1714,6 +1706,19 @@
             }
             pendingName = '';
             continue;
+          }
+
+          // Fallback khusus nota tabel: jika baris mengandung satuan PCS/BOX/dll & nominal di ujung
+          const fallbackTableMatch = line.match(/([a-zA-Z][a-zA-Z\s]{2,}?)\s+(\d{1,4})\s*(?:pcs|box|dus|kg|pax|porsi|paket|unit|set|lbr|bks|bh)\b.*?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?)\s*$/i);
+          if (fallbackTableMatch) {
+            const name = fallbackTableMatch[1].replace(/^\d+\s+/, '').trim();
+            const qty = Math.max(1, parseInt(fallbackTableMatch[2], 10));
+            const lineTotal = parsePrice(fallbackTableMatch[3]);
+            if (lineTotal >= 500 && !skipWords.test(name)) {
+              rawItems.push({ name: `${name} (${qty} pcs)`, qty: 1, totalPrice: lineTotal });
+              pendingName = '';
+              continue;
+            }
           }
 
           // Pola A: Struk 2 baris ("Nasi Ayam Geprek" lalu baris berikutnya "1 X 12.000 Rp 12.000")
@@ -1797,16 +1802,14 @@
         receiptInput.onchange = async e => {
           const file = e.target.files?.[0];
           if (!file) return;
-          if (!S.members.length) {
-            say('Tambahkan daftar nama peserta dulu sebelum scan struk.');
-            receiptInput.value = '';
-            return;
-          }
 
           $('scanResult').hidden = true;
           $('scanExtraTax').value = '';
           $('scanExtraDisc').value = '';
           setScanStatus('⏳ Sedang membaca struk & menghitung pajak/servis...');
+          if (!S.members.length) {
+            say('Tips: Tambahkan nama peserta di atas agar bisa mencentang pemesan tiap menu.');
+          }
 
           try {
             if (!window.Tesseract) throw new Error('Library OCR belum dimuat');
@@ -1836,7 +1839,8 @@
               setScanStatus('Teks terbaca tapi format harga belum cocok otomatis. Silakan lengkapi di bawah:');
               scannedItems = [{ name: '', price: 0, parts: [...allMemberIds] }];
             } else {
-              setScanStatus(`✅ Berhasil membaca ${scannedItems.length} item! Silakan cek harga & centang pemesannya.`);
+              const extraTip = S.members.length ? 'Silakan cek harga & centang pemesannya.' : 'Tambahkan nama peserta di atas untuk mulai membagi.';
+              setScanStatus(`✅ Berhasil membaca ${scannedItems.length} item! ${extraTip}`);
             }
             renderScanItems();
           } catch (err) {
