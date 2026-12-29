@@ -952,12 +952,13 @@
     }
 
     // ===== PENGELUARAN: MANUAL & SCAN STRUK (OCR) =====
-    function openBillEditor(place = '', items = [{ name: '', price: 0, shares: null, mode: 'equal', portions: null }], extra = 0, discount = 0) {
+    function openBillEditor(place = '', items = [{ name: '', qty: 1, price: 0, shares: null, mode: 'equal', portions: null }], extra = 0, discount = 0) {
       document.getElementById('billPlaceInput').value = place;
       document.getElementById('billExtraInput').value = extra || '';
       document.getElementById('billDiscountInput').value = discount || '';
       draftBillItems = items.map(it => ({
         name: it.name || '',
+        qty: Math.max(1, Number(it.qty) || 1),
         price: Number(it.price) || 0,
         mode: it.mode || 'equal',
         portions: it.portions || null,
@@ -970,7 +971,7 @@
     document.getElementById('btnOpenManualSplit').addEventListener('click', () => {
       document.getElementById('scanStatus').classList.add('hidden');
       document.getElementById('rawOcrDetails').classList.add('hidden');
-      openBillEditor('', [{ name: '', price: 0, shares: null, mode: 'equal', portions: null }], 0, 0);
+      openBillEditor('', [{ name: '', qty: 1, price: 0, shares: null, mode: 'equal', portions: null }], 0, 0);
     });
 
     document.getElementById('btnCancelBill').addEventListener('click', () => {
@@ -978,7 +979,7 @@
     });
 
     document.getElementById('btnAddBillRow').addEventListener('click', () => {
-      draftBillItems.push({ name: '', price: 0, shares: null, mode: 'equal', portions: null });
+      draftBillItems.push({ name: '', qty: 1, price: 0, shares: null, mode: 'equal', portions: null });
       renderBillEditorItems();
     });
 
@@ -1004,9 +1005,10 @@
         return `
           <div class="card-2 p-2.5 space-y-2">
             <div class="flex flex-col sm:flex-row gap-2">
-              <input type="text" class="inp flex-1" data-idx="${idx}" data-field="name" placeholder="Nama menu (misal: Nasi Ayam Geprek)" value="${(it.name || '').replace(/"/g, '&quot;')}" />
+              <input type="text" class="inp flex-1" data-idx="${idx}" data-field="name" placeholder="Nama menu (misal: Roti Unyil)" value="${(it.name || '').replace(/"/g, '&quot;')}" />
               <div class="flex gap-2">
-                <input type="number" min="0" class="inp w-32 sm:w-36 text-right" data-idx="${idx}" data-field="price" placeholder="Harga (Rp)" value="${it.price || ''}" />
+                <input type="number" min="1" class="inp w-16 text-center" data-idx="${idx}" data-field="qty" placeholder="Qty" title="Jumlah (Qty)" value="${it.qty || 1}" />
+                <input type="number" min="0" class="inp w-28 sm:w-32 text-right" data-idx="${idx}" data-field="price" placeholder="Harga (Rp)" value="${it.price || ''}" />
                 <button type="button" class="btn-secondary px-3 text-red-300" data-remove-idx="${idx}">×</button>
               </div>
             </div>
@@ -1021,6 +1023,11 @@
       box.querySelectorAll('input[data-field="name"]').forEach(inp => {
         inp.addEventListener('input', () => {
           draftBillItems[Number(inp.dataset.idx)].name = inp.value;
+        });
+      });
+      box.querySelectorAll('input[data-field="qty"]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          draftBillItems[Number(inp.dataset.idx)].qty = Math.max(1, Number(inp.value) || 1);
         });
       });
       box.querySelectorAll('input[data-field="price"]').forEach(inp => {
@@ -1160,10 +1167,14 @@
     // ===== PARSER STRUK MULTI-FORMAT (DIGITAL, KASIR, DELIVERY, INVOICE TABEL) =====
     function parseIndonesianPrice(str) {
       if (!str) return 0;
-      // Hapus simbol mata uang, spasi, karakter tabel, dan desimal ,00 / .00 di akhir
+      // Hapus simbol mata uang, spasi, dan karakter tabel
       let clean = String(str)
         .replace(/[Rp\s|[\]{}£¢§_]/gi, '')
         .replace(/[.,]\d{2}$/, '');
+      // Tangani kasus OCR menggabungkan desimal ",00" tanpa koma (misal: "1.415.25000" -> "1.415.250")
+      if (/\.\d{5}$/.test(clean)) {
+        clean = clean.slice(0, -2);
+      }
       // Hapus pemisah ribuan titik/koma dan ambil angka saja
       clean = clean.replace(/[.,](?=\d{3}\b)/g, '').replace(/[^\d]/g, '');
       return parseInt(clean, 10) || 0;
@@ -1217,9 +1228,15 @@
             // Khusus baris bernomor di nota tabel: "1 ROTI UNYIL 765 PCS 1.850 1.415.250 1.415.250,00"
             const invoiceRowMatch = line.match(/^\d+\s+(.+?)\s+(\d+)\s*(pcs|porsi|box|pack|pax|btl|cup|kg|gr|dus|lembar)\b/i);
             let name = '';
+            let qty = 1;
             if (invoiceRowMatch) {
-              name = `${invoiceRowMatch[1].trim()} (${invoiceRowMatch[2]} ${invoiceRowMatch[3].toUpperCase()})`;
+              name = invoiceRowMatch[1].trim();
+              qty = Math.max(1, parseInt(invoiceRowMatch[2], 10) || 1);
             } else {
+              const qtyMatch = line.match(/^(\d+)\s*x?\s+/i);
+              if (qtyMatch && parseInt(qtyMatch[1], 10) < 1000) {
+                qty = Math.max(1, parseInt(qtyMatch[1], 10) || 1);
+              }
               name = line
                 .replace(lastMatch, '')
                 .replace(/Rp\.?/gi, '')
@@ -1233,7 +1250,7 @@
             }
 
             if (name.length >= 2 && /[a-zA-Z]{2,}/.test(name)) {
-              items.push({ name, price, shares: null, mode: 'equal', portions: null });
+              items.push({ name, qty, price, shares: null, mode: 'equal', portions: null });
             }
           }
         }
