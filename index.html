@@ -1190,6 +1190,18 @@
       const items = [];
       let extra = 0;
       let discount = 0;
+      let fallbackTotal = 0;
+
+      // Tangkap angka dari baris Uang Muka / Total sebagai cadangan jika baris tabel rusak oleh OCR
+      for (const l of lines) {
+        if (/uang\s*muka|uangmuka|grand\s*total|subtotal/i.test(l)) {
+          const m = l.match(/(?:Rp\.?\s*)?(?:\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{2}|\d{2})?|\d{4,9})/i);
+          if (m) {
+            const p = parseIndonesianPrice(m[0]);
+            if (p >= 500 && p <= 50000000) fallbackTotal = p;
+          }
+        }
+      }
 
       // Filter ketat agar baris NPWP (sering terbaca NPUP), Uang Muka, alamat, dan total tidak masuk sebagai menu
       const skipKeywords = /subtotal|sub\s*total|grand\s*total|total|bayar|kembali|tunai|cash|qris|uang\s*muka|uangmuka|u\s*muka|sisa\s*pembayaran|sisapembayaran|jumlah\s*disc|jumlahpis|voucher|diskon|pb1|ppn|pajak|service|layanan|pengiriman|pengemasan|ongkir|transfer|rekening|link\s*kritik|npwp|npup|npvr|telepon|telp|pemesan|ekspedisi|tanggal|nama\s*barang|nema\s*barang|kuantiti|harga\s*satuan|jl\.|jalan|raya|pasiaran|bogor|jakarta|bandung|kel\.|kec\./i;
@@ -1254,6 +1266,11 @@
             }
           }
         }
+      }
+
+      // Jika hanya ada 1 item yang terdeteksi dari nota tabel dan harganya melenceng jauh dari total Uang Muka/Subtotal, gunakan fallbackTotal
+      if (tableHeaderIdx !== -1 && items.length === 1 && fallbackTotal >= 500) {
+        items[0].price = fallbackTotal;
       }
 
       return { place, items, extra, discount };
