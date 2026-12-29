@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Itinerary & Split Bill</title>
+  <title>Rencana & Split Bill — Atur Acara & Patungan</title>
   <!-- Google Fonts: Bricolage Grotesque & Figtree -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -655,14 +655,14 @@
 <body>
 
   <!-- Header dengan judul trip & ilustrasi jembatan gantung Situ Gunung -->
+  <!-- Header dengan judul fleksibel & ilustrasi garis minimalis -->
   <header>
     <div class="in">
-      <h1 id="title">Itinerary & Split Bill</h1>
-      <p id="sub">trip</p>
+      <h1 id="title">Rencana & Split Bill</h1>
+      <p id="sub">Atur jadwal & patungan acara apa saja</p>
       <svg class="bridge" viewBox="0 0 680 56" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="var(--sun)" stroke-width="2">
-        <path d="M0 8 Q340 68 680 8"/>
-        <path d="M0 22 Q340 82 680 22"/>
-        <path d="M68 19v14M136 28v14M204 34v14M272 37v14M340 38v14M408 37v14M476 34v14M544 28v14M612 19v14" opacity=".7"/>
+        <path d="M0 32 Q170 8 340 32 T680 32"/>
+        <path d="M0 44 Q170 20 340 44 T680 44" opacity=".45"/>
       </svg>
     </div>
   </header>
@@ -700,16 +700,16 @@
     <!-- TAB 1: JADWAL (ITINERARY) -->
     <section id="jadwal">
       <form id="fTrip" class="edit">
-        <label class="w">Nama trip
-          <input id="tName" maxlength="60" placeholder="Sehari di Sukabumi">
+        <label class="w">Nama acara / trip
+          <input id="tName" maxlength="60" placeholder="Misal: Bukber, Hangout, Road Trip, Staycation">
         </label>
         <label>Tanggal
           <input id="tDate" type="date">
         </label>
-        <button type="submit" style="align-self:end">Simpan trip</button>
+        <button type="submit" style="align-self:end">Simpan info</button>
       </form>
 
-      <h2>Rencana perjalanan</h2>
+      <h2>Susunan acara / jadwal</h2>
       <ul class="line" id="stops"></ul>
 
       <h2 class="edit">Tambah agenda</h2>
@@ -718,11 +718,11 @@
         <label>Jam (Opsional)
           <input id="sTime" type="time">
         </label>
-        <label>Kegiatan
-          <input id="sName" required maxlength="80" placeholder="Jembatan Gantung Situ Gunung">
+        <label>Kegiatan / Tempat
+          <input id="sName" required maxlength="80" placeholder="Misal: Makan siang, Kumpul di lokasi, Main game">
         </label>
         <label class="w">Catatan
-          <input id="sNote" maxlength="160" placeholder="Meeting point, tiket, yang perlu dibawa">
+          <input id="sNote" maxlength="160" placeholder="Meeting point, dresscode, tiket, atau hal yang perlu dibawa">
         </label>
         <button type="submit" class="go w">Tambah ke jadwal</button>
       </form>
@@ -842,7 +842,7 @@
       const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
       const S = { trip: [], members: [], stops: [], expenses: [] };
-      const LOCAL_KEY = 'sehari-sukabumi-local';
+      const LOCAL_KEY = 'rencana-splitbill-local';
       let skip = new Set();
       let editingStopId = null;
       let db = null;
@@ -1001,7 +1001,7 @@
 
       function render() {
         const t = S.trip.find(x => x.id === 'info') || {};
-        $('title').textContent = t.name || 'Sehari di Sukabumi';
+        $('title').textContent = t.name || 'Rencana & Split Bill';
         const dateStr = t.date
           ? new Date(t.date + 'T00:00:00').toLocaleDateString('id-ID', {
               weekday: 'long',
@@ -1232,18 +1232,18 @@
       });
       tab('jadwal');
 
-      // Saran destinasi Sukabumi
+      // Saran agenda umum untuk berbagai acara
       const ideasEl = $('ideas');
       if (ideasEl) {
         [
           'Kumpul & berangkat',
-          'Sarapan bubur ayam',
-          'Jembatan Gantung Situ Gunung',
-          'Curug Sawer',
-          'Danau Situ Gunung',
-          'Selabintana',
-          'Makan siang',
-          'Beli mochi Sukabumi',
+          'Sarapan / ngopi',
+          'Makan siang bareng',
+          'Coffee shop / nongkrong',
+          'Main / aktivitas seru',
+          'Belanja / oleh-oleh',
+          'Makan malam',
+          'Foto bersama',
           'Perjalanan pulang'
         ].forEach(n => {
           const b = el('button', n, 'chip pick');
@@ -1462,7 +1462,7 @@
       const btnNewRoom = $('btnNewRoom');
       if (btnNewRoom) {
         btnNewRoom.onclick = async () => {
-          const newCode = 'SMI-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+          const newCode = 'TRP-' + Math.random().toString(36).substring(2, 6).toUpperCase();
           const prevData = JSON.parse(JSON.stringify(S));
           connectRoom(newCode);
           if (roomId) {
@@ -1796,10 +1796,19 @@
           setScanStatus('⏳ Sedang membaca struk & menghitung pajak/servis...');
 
           try {
-            if (!window.Tesseract) throw new Error('OCR belum siap');
+            if (!window.Tesseract) throw new Error('Library OCR belum dimuat');
             const processedImg = await preprocessReceiptImage(file);
-            const result = await window.Tesseract.recognize(processedImg, 'ind+eng');
-            const parsed = parseIndonesianReceiptText(result?.data?.text || '');
+            // Gunakan bahasa 'eng' saja karena jauh lebih ringan & stabil di GitHub Pages (angka & huruf Latin tetap terbaca akurat)
+            const result = await window.Tesseract.recognize(processedImg, 'eng', {
+              logger: m => {
+                if (m.status === 'recognizing text') {
+                  const pct = Math.round((m.progress || 0) * 100);
+                  setScanStatus(`⏳ Sedang membaca struk... ${pct}%`);
+                }
+              }
+            });
+            const rawText = result?.data?.text || '';
+            const parsed = parseIndonesianReceiptText(rawText);
 
             $('scanMerchant').value = parsed.merchant || 'Makan Bersama';
             const allMemberIds = S.members.map(m => m.id);
@@ -1811,10 +1820,10 @@
 
             $('scanResult').hidden = false;
             if (!scannedItems.length) {
-              setScanStatus('Tulisan struk kurang jelas terbaca otomatis. Silakan isi menu di bawah:');
+              setScanStatus('Teks terbaca tapi format harga belum cocok otomatis. Silakan lengkapi di bawah:');
               scannedItems = [{ name: '', price: 0, parts: [...allMemberIds] }];
             } else {
-              setScanStatus('');
+              setScanStatus(`✅ Berhasil membaca ${scannedItems.length} item! Silakan cek harga & centang pemesannya.`);
             }
             renderScanItems();
           } catch (err) {
@@ -1823,7 +1832,7 @@
             scannedItems = [{ name: '', price: 0, parts: [...allMemberIds] }];
             $('scanResult').hidden = false;
             renderScanItems();
-            setScanStatus('Tidak dapat membaca otomatis. Silakan isi item menu di bawah:');
+            setScanStatus('Gagal memuat pembaca struk otomatis (' + (err.message || 'koneksi') + '). Silakan isi manual di bawah:');
           } finally {
             receiptInput.value = '';
           }
