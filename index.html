@@ -1,17 +1,17 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rencana & Split Bill</title>
-  <!-- Font Inter & Tesseract.js OCR (Gratis tanpa API key) -->
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Rencana & Split Bill</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
   <style>
     :root {
+      color-scheme: dark;
       --bg: #0f1715;
       --card: #16221f;
       --card-2: #1c2c28;
@@ -358,6 +358,7 @@
   </style>
 </head>
 <body class="min-h-screen pb-16">
+<div>
   <!-- Header -->
   <header class="bg-gradient-to-br from-[#192c27] via-[#13201d] to-[#0f1715] border-b border-white/10">
     <div class="max-w-2xl mx-auto px-4 py-6">
@@ -674,7 +675,8 @@
     }
 
     let allTrips = loadAllTrips();
-    let activeCode = localStorage.getItem(ACTIVE_TRIP_KEY) || 'TRP-LOKAL';
+    let activeCode = 'TRP-LOKAL';
+    try { activeCode = localStorage.getItem(ACTIVE_TRIP_KEY) || 'TRP-LOKAL'; } catch {}
     if (!allTrips[activeCode]) {
       allTrips[activeCode] = makeEmptyTrip(activeCode);
     }
@@ -685,8 +687,10 @@
 
     function saveState() {
       allTrips[activeCode] = state;
-      localStorage.setItem(TRIPS_STORAGE_KEY, JSON.stringify(allTrips));
-      localStorage.setItem(ACTIVE_TRIP_KEY, activeCode);
+      try {
+        localStorage.setItem(TRIPS_STORAGE_KEY, JSON.stringify(allTrips));
+        localStorage.setItem(ACTIVE_TRIP_KEY, activeCode);
+      } catch {}
       renderAll();
     }
 
@@ -1288,15 +1292,16 @@
 
       return { place, items, extra, discount };
     }
-
-    // ===== PRE-PROCESSING GAMBAR STRUK (AGAR TEKS LEBIH TAJAM UNTUK OCR) =====
+    // ===== PRE-PROCESSING GAMBAR STRUK (GRAYSCALE LEMBUT AGAR HURUF TIDAK PECAH) =====
     function preprocessReceiptImage(file) {
       return new Promise((resolve) => {
         const img = new Image();
         const url = URL.createObjectURL(file);
         img.onload = () => {
           URL.revokeObjectURL(url);
-          const scale = img.width < 1200 ? 1.8 : 1;
+          // Jaga ukuran ideal untuk Tesseract (maks ~1800px agar cepat & tidak merusak ketajaman)
+          const targetMax = 1800;
+          const scale = img.width < 1000 ? 1.5 : (img.width > targetMax ? targetMax / img.width : 1);
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
@@ -1305,11 +1310,10 @@
 
           const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const d = imgData.data;
-          // Ubah ke grayscale dan tingkatkan kontras agar tulisan struk lebih jelas
+          // Konversi ke grayscale lembut saja (tanpa threshold keras agar huruf tipis tidak hilang)
           for (let i = 0; i < d.length; i += 4) {
             const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-            const boosted = gray > 155 ? 255 : (gray < 105 ? 0 : (gray - 105) * 2.55);
-            d[i] = d[i + 1] = d[i + 2] = boosted;
+            d[i] = d[i + 1] = d[i + 2] = gray;
           }
           ctx.putImageData(imgData, 0, 0);
           canvas.toBlob((blob) => resolve(blob || file), 'image/png');
@@ -1322,20 +1326,18 @@
       });
     }
 
-    document.getElementById('receiptInput').addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const status = document.getElementById('scanStatus');
-      const rawDetails = document.getElementById('rawOcrDetails');
+    // ===== CADANGAN: OCR TESSERACT (dipakai jika halaman tidak dibuka lewat Claude, misal di GitHub Pages) =====
+    async function scanWithTesseract(file, status, rawDetails, manual) {
       const rawPre = document.getElementById('rawOcrText');
-
-      status.classList.remove('hidden');
-      rawDetails.classList.add('hidden');
-      status.textContent = 'Menajamkan gambar struk...';
-
+      if (typeof Tesseract === 'undefined') {
+        status.textContent = 'Scan otomatis tidak tersedia. Isi manual di bawah:';
+        manual();
+        return;
+      }
       try {
+        status.textContent = 'Menajamkan gambar struk...';
         const processed = await preprocessReceiptImage(file);
-        status.textContent = 'Membaca gambar struk (0%)...';
+        status.textContent = 'Membaca teks struk (0%)...';
         const result = await Tesseract.recognize(processed, 'eng', {
           logger: (m) => {
             if (m.status === 'recognizing text') {
@@ -1346,20 +1348,140 @@
         const text = result?.data?.text || '';
         rawPre.textContent = text;
         rawDetails.classList.remove('hidden');
-
         const parsed = parseIndonesianReceiptText(text);
         if (parsed.items.length > 0) {
-          status.textContent = `Berhasil membaca ${parsed.items.length} baris menu! Silakan periksa & atur pembagian di bawah:`;
+          status.textContent = `Berhasil membaca ${parsed.items.length} baris menu. Periksa nama dan harganya, lalu atur pembagian di bawah:`;
           openBillEditor(parsed.place, parsed.items, parsed.extra, parsed.discount);
         } else {
-          status.textContent = 'Teks terbaca tapi format harga belum cocok otomatis. Silakan lengkapi di bawah:';
-          openBillEditor(parsed.place, [{ name: '', price: 0, shares: null, mode: 'equal', portions: null }], parsed.extra, parsed.discount);
+          status.textContent = 'Teks terbaca tapi format harga belum cocok otomatis. Lengkapi di bawah:';
+          manual();
+        }
+      } catch {
+        status.textContent = 'Gagal membaca gambar otomatis. Isi manual di bawah:';
+        manual();
+      }
+    }
+
+    // ===== SCAN STRUK DENGAN CLAUDE (MEMBACA GAMBAR LANGSUNG) =====
+    let samplePromise = null;
+    function getSample() {
+      if (!samplePromise) {
+        samplePromise = (async () => {
+          try { return window.claude && window.claude.use ? await window.claude.use('sample') : null; }
+          catch { return null; }
+        })();
+      }
+      return samplePromise;
+    }
+
+    // Perkecil foto agar cepat terkirim, tetap cukup tajam untuk huruf kecil di struk
+    function shrinkReceiptImage(file) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const maxSide = 1800;
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', 0.9);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+        img.src = url;
+      });
+    }
+
+    const RECEIPT_PROMPT = `Gambar ini adalah foto struk, nota, atau tagihan restoran/toko/delivery di Indonesia.
+Baca semua baris pesanan dan balas HANYA dengan satu objek JSON, tanpa teks lain:
+{"place": string, "items": [{"name": string, "qty": number, "price": number}], "extra": number, "discount": number}
+
+Aturan:
+- place: nama toko/restoran. Kosongkan ("") jika tidak terlihat.
+- items: hanya baris barang/menu yang dipesan. name sesuai tulisan di struk. qty jumlah porsi (1 jika tidak tertulis).
+- price: TOTAL harga baris itu dalam Rupiah (qty x harga satuan), bilangan bulat tanpa titik, koma, atau "Rp". Contoh: 2 x 15.000 -> 30000.
+- extra: jumlah pajak (PB1/PPN), service charge, ongkir, biaya kemasan atau biaya lain yang ditambahkan di atas harga menu. Isi 0 jika harga menu sudah termasuk pajak atau tidak ada.
+- discount: total diskon/voucher/potongan sebagai angka positif. Isi 0 jika tidak ada.
+- Jangan masukkan subtotal, total, tunai, kembalian, uang muka, NPWP, alamat, nomor telepon, atau tanggal sebagai item.
+- Jangan mengarang. Jika ada tulisan yang tidak terbaca jelas, lewati baris itu. Jika tidak ada baris pesanan yang terbaca, isi items dengan [].`;
+
+    function scanErrorText(code) {
+      switch (code) {
+        case 'not_granted': return 'Izin pakai Claude belum diberikan, jadi struk tidak bisa dibaca. Isi manual di bawah:';
+        case 'rate_limited': return 'Terlalu sering scan atau batas pemakaian Claude habis. Coba lagi nanti, atau isi manual di bawah:';
+        case 'image_rejected': return 'Fotonya tidak bisa dibaca. Coba foto lain (JPG/PNG), atau isi manual di bawah:';
+        case 'invalid_json': return 'Hasil scan tidak terbaca rapi. Coba foto ulang lebih dekat dan terang, atau isi manual di bawah:';
+        case 'images_unavailable':
+        case 'sampling_disabled':
+        case 'capability_disabled':
+        case 'capability_removed':
+        case 'not_declared': return 'Scan struk tidak tersedia di akun atau tampilan ini. Isi manual di bawah:';
+        default: return 'Gagal membaca struk. Coba lagi, atau isi manual di bawah:';
+      }
+    }
+
+    function cleanScanned(data) {
+      const num = (v) => {
+        if (typeof v === 'number') return Math.max(0, Math.round(v) || 0);
+        // Jaga-jaga jika terbaca "8.000" / "8.000,00" (format Rupiah)
+        const digits = String(v ?? '').replace(/[.,]\d{2}$/, '').replace(/\D/g, '');
+        return parseInt(digits, 10) || 0;
+      };
+      const items = (Array.isArray(data?.items) ? data.items : [])
+        .map((it) => ({
+          name: String(it?.name ?? '').trim().slice(0, 80),
+          qty: Math.max(1, num(it?.qty) || 1),
+          price: num(it?.price),
+          shares: null,
+          mode: 'equal',
+          portions: null
+        }))
+        .filter((it) => it.name && it.price > 0);
+      return {
+        place: String(data?.place ?? '').trim().slice(0, 60),
+        items,
+        extra: num(data?.extra),
+        discount: num(data?.discount)
+      };
+    }
+
+    document.getElementById('receiptInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      const status = document.getElementById('scanStatus');
+      const rawDetails = document.getElementById('rawOcrDetails');
+      const manual = () => openBillEditor('', [{ name: '', qty: 1, price: 0, shares: null, mode: 'equal', portions: null }], 0, 0);
+
+      status.classList.remove('hidden');
+      rawDetails.classList.add('hidden');
+      status.textContent = 'Menyiapkan foto struk...';
+
+      const sample = await getSample();
+      let canSendImage = false;
+      try { canSendImage = !!(sample && (await sample.limits()).images); } catch {}
+      if (!canSendImage) {
+        await scanWithTesseract(file, status, rawDetails, manual);
+        return;
+      }
+
+      try {
+        const photo = await shrinkReceiptImage(file);
+        status.textContent = 'Claude sedang membaca struk, tunggu sebentar...';
+        const data = await sample.json(RECEIPT_PROMPT, { images: photo, modelTier: 'default' });
+        const parsed = cleanScanned(data);
+        if (parsed.items.length > 0) {
+          status.textContent = `Berhasil membaca ${parsed.items.length} baris menu. Periksa nama dan harganya, lalu atur pembagian di bawah:`;
+          openBillEditor(parsed.place, parsed.items, parsed.extra, parsed.discount);
+        } else {
+          status.textContent = 'Tidak ada baris menu yang terbaca. Coba foto lebih dekat dan terang, atau isi manual di bawah:';
+          manual();
         }
       } catch (err) {
-        status.textContent = 'Gagal membaca gambar otomatis. Silakan isi manual di bawah:';
-        openBillEditor('', [{ name: '', price: 0, shares: null, mode: 'equal', portions: null }], 0, 0);
-      } finally {
-        e.target.value = '';
+        status.textContent = scanErrorText(err && err.code);
+        manual();
       }
     });
 
@@ -1696,5 +1818,6 @@
     // Inisialisasi awal
     renderAll();
   </script>
+</div>
 </body>
 </html>
