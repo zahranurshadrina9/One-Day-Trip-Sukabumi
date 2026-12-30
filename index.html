@@ -1394,18 +1394,21 @@
       });
     }
 
-    const RECEIPT_PROMPT = `Gambar ini adalah foto struk, nota, atau tagihan restoran/toko/delivery di Indonesia.
-Baca semua baris pesanan dan balas HANYA dengan satu objek JSON, tanpa teks lain:
-{"place": string, "items": [{"name": string, "qty": number, "price": number}], "extra": number, "discount": number}
+    const RECEIPT_PROMPT = `Gambar ini adalah foto struk, nota, atau invoice di Indonesia. Foto bisa miring, buram, atau terpotong di tepi kanan.
+Balas HANYA dengan satu objek JSON, tanpa teks lain:
+{"place": string, "items": [{"name": string, "qty": number, "price": number}], "extra": number, "discount": number, "total": number}
 
 Aturan:
-- place: nama toko/restoran. Kosongkan ("") jika tidak terlihat.
-- items: hanya baris barang/menu yang dipesan. name sesuai tulisan di struk. qty jumlah porsi (1 jika tidak tertulis).
-- price: TOTAL harga baris itu dalam Rupiah (qty x harga satuan), bilangan bulat tanpa titik, koma, atau "Rp". Contoh: 2 x 15.000 -> 30000.
-- extra: jumlah pajak (PB1/PPN), service charge, ongkir, biaya kemasan atau biaya lain yang ditambahkan di atas harga menu. Isi 0 jika harga menu sudah termasuk pajak atau tidak ada.
-- discount: total diskon/voucher/potongan sebagai angka positif. Isi 0 jika tidak ada.
-- Jangan masukkan subtotal, total, tunai, kembalian, uang muka, NPWP, alamat, nomor telepon, atau tanggal sebagai item.
-- Jangan mengarang. Jika ada tulisan yang tidak terbaca jelas, lewati baris itu. Jika tidak ada baris pesanan yang terbaca, isi items dengan [].`;
+- place: nama toko/restoran/penjual yang menerbitkan struk, bukan nama pemesan atau pelanggan. Isi "" jika tidak terlihat.
+- items: hanya barang/menu yang dibeli. name sesuai tulisan di struk. qty adalah jumlahnya (1 jika tidak tertulis).
+- price: TOTAL harga baris itu dalam Rupiah (qty x harga satuan), bilangan bulat tanpa titik, koma, atau "Rp". Contoh: 2 x 15.000 -> 30000. Jika angka di tepi kanan terpotong, hitung dari qty x harga satuan.
+- Baris CANCEL, BATAL, atau RETUR mengurangi barang tepat di atasnya. Gabungkan jadi satu item dengan qty dan price setelah dikurangi. Contoh: "3 x 5500" lalu "CANCEL (2)" menjadi qty 1, price 5500. Jika qty akhir 0, jangan masukkan barangnya.
+- Baris VOUCHER, DISKON, POTONGAN, atau PROMO bukan item. Jumlahkan semuanya ke discount sebagai angka positif. Isi 0 jika tidak ada.
+- extra: pajak (PB1/PPN), service charge, ongkir, biaya kemasan atau biaya lain yang DITAMBAHKAN di atas harga menu. Isi 0 jika harga sudah termasuk pajak, misalnya baris DPP/PPN/HARGA JUAL hanya rincian dan total belanja sudah memuatnya.
+- total: jumlah akhir yang harus dibayar (TOTAL BELANJA, GRAND TOTAL, atau Jumlah). Isi 0 jika tidak terlihat.
+- Jangan masukkan subtotal, tunai, non tunai, kembalian, uang muka, sisa pembayaran, NPWP, alamat, telepon, tanggal, nomor transaksi, poin, atau "anda hemat" sebagai item.
+- Sebelum menjawab, cek: jumlah price semua item + extra - discount harus sama dengan total. Jika tidak sama, baca ulang baris yang mungkin salah.
+- Jangan mengarang. Lewati tulisan yang benar-benar tidak terbaca. Jika tidak ada baris pesanan yang terbaca, isi items dengan [].`;
 
     function scanErrorText(code) {
       switch (code) {
@@ -1443,7 +1446,8 @@ Aturan:
         place: String(data?.place ?? '').trim().slice(0, 60),
         items,
         extra: num(data?.extra),
-        discount: num(data?.discount)
+        discount: num(data?.discount),
+        total: num(data?.total)
       };
     }
 
@@ -1473,7 +1477,12 @@ Aturan:
         const data = await sample.json(RECEIPT_PROMPT, { images: photo, modelTier: 'default' });
         const parsed = cleanScanned(data);
         if (parsed.items.length > 0) {
-          status.textContent = `Berhasil membaca ${parsed.items.length} baris menu. Periksa nama dan harganya, lalu atur pembagian di bawah:`;
+          const calc = parsed.items.reduce((t, it) => t + it.price, 0) + parsed.extra - parsed.discount;
+          status.textContent = `Berhasil membaca ${parsed.items.length} baris menu. ` + (!parsed.total
+            ? 'Periksa nama dan harganya, lalu atur pembagian di bawah:'
+            : calc === parsed.total
+              ? `Total cocok dengan struk (${formatRp(calc)}). Atur pembagian di bawah:`
+              : `Perhatian: menu + pajak - diskon = ${formatRp(calc)}, sedangkan total di struk ${formatRp(parsed.total)}. Cek lagi harga tiap baris di bawah:`);
           openBillEditor(parsed.place, parsed.items, parsed.extra, parsed.discount);
         } else {
           status.textContent = 'Tidak ada baris menu yang terbaca. Coba foto lebih dekat dan terang, atau isi manual di bawah:';
