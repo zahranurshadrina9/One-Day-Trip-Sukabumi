@@ -355,6 +355,18 @@
       align-items: center;
       gap: 4px;
     }
+    .who-chip {
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.04);
+      color: #cfe0da;
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .who-chip.on { background: #f6c945; color: #141c1a; border-color: #f6c945; }
+    .who-chip.all { border-style: dashed; }
   </style>
 </head>
 <body class="min-h-screen pb-16">
@@ -545,9 +557,10 @@
             </div>
 
             <div class="space-y-2">
-              <div class="text-[11px] text-[#9eb3ac]">Isi menu, harga, lalu klik <b>Split Option &gt;</b> atau centang teman yang memesan:</div>
+              <div class="text-[11px] text-[#9eb3ac]">Isi menu dan harga, lalu <b>pilih siapa saja yang memesan</b> tiap menu. Kalau dipesan beberapa orang dengan porsi berbeda, klik <b>Split Option &gt;</b>:</div>
               <div id="billItemsContainer" class="space-y-2.5"></div>
               <button id="btnAddBillRow" type="button" class="btn-secondary w-full text-xs">+ Tambah Baris Menu</button>
+              <button id="btnAssignRest" type="button" class="btn-secondary w-full text-xs">Bagi rata semua menu yang belum dipilih</button>
             </div>
 
             <div class="grid grid-cols-2 gap-2.5">
@@ -565,6 +578,7 @@
               <span>Grand Total Tagihan</span>
               <span id="billGrandTotal" class="text-amber-300">Rp0</span>
             </div>
+            <div id="billSharePreview" class="card-2 p-2.5 text-xs space-y-1"></div>
 
             <div class="flex gap-2">
               <button id="btnSaveBill" type="button" class="btn-primary flex-1">Simpan Pengeluaran</button>
@@ -995,6 +1009,51 @@
     }
 
     // ===== PENGELUARAN: MANUAL & SCAN STRUK (OCR) =====
+    const escH = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function computeBillShares() {
+      const members = state.members;
+      const extra = Number(document.getElementById('billExtraInput').value) || 0;
+      const disc = Number(document.getElementById('billDiscountInput').value) || 0;
+      const valid = draftBillItems.filter(it => (Number(it.price) || 0) > 0);
+      const subTotal = valid.reduce((t, it) => t + Number(it.price), 0);
+      const grandTotal = Math.max(0, subTotal + extra - disc);
+      const raw = {};
+      members.forEach(m => { raw[m] = 0; });
+      let unassigned = 0;
+      valid.forEach(it => {
+        if (it.shares) {
+          Object.entries(it.shares).forEach(([m, v]) => { if (raw[m] !== undefined) raw[m] += v; });
+          return;
+        }
+        const pool = (it.who || []).filter(m => members.includes(m));
+        if (!pool.length) { unassigned++; return; }
+        const per = Math.floor(it.price / pool.length);
+        let rem = it.price - per * pool.length;
+        pool.forEach(m => { raw[m] += per + (rem > 0 ? 1 : 0); if (rem > 0) rem--; });
+      });
+      // pajak/servis & diskon dibagi proporsional terhadap jatah tiap orang
+      const final = {};
+      let allocated = 0;
+      const ratio = subTotal > 0 ? grandTotal / subTotal : 1;
+      members.forEach(m => { final[m] = Math.floor(raw[m] * ratio); allocated += final[m]; });
+      const diff = grandTotal - allocated;
+      if (!unassigned && diff !== 0 && members.length) {
+        const target = members.find(m => raw[m] > 0) || members[0];
+        final[target] += diff;
+      }
+      return { valid, subTotal, grandTotal, raw, final, unassigned };
+    }
+
+    function renderBillSharePreview() {
+      const box = document.getElementById('billSharePreview');
+      if (!box) return;
+      const c = computeBillShares();
+      const rows = state.members.map(m => `<div class="flex justify-between"><span>${escH(m)}</span><span class="font-bold">${formatRp(c.final[m] || 0)}</span></div>`).join('');
+      const warn = c.unassigned ? `<div class="text-amber-300 font-semibold pt-1">${c.unassigned} menu belum dipilih siapa yang memesan.</div>` : '';
+      box.innerHTML = `<div class="text-[11px] text-[#9eb3ac]">Bagian tiap orang (sudah termasuk pajak/diskon)</div>${rows}${warn}`;
+    }
+
     function openBillEditor(place = '', items = [{ name: '', qty: 1, price: 0, shares: null, mode: 'equal', portions: null }], extra = 0, discount = 0) {
       document.getElementById('billPlaceInput').value = place;
       document.getElementById('billExtraInput').value = extra || '';
@@ -1005,7 +1064,8 @@
         price: Number(it.price) || 0,
         mode: it.mode || 'equal',
         portions: it.portions || null,
-        shares: it.shares || null
+        shares: it.shares || null,
+        who: Array.isArray(it.who) ? it.who : []
       }));
       document.getElementById('billEditor').classList.remove('hidden');
       renderBillEditorItems();
@@ -1022,8 +1082,18 @@
     });
 
     document.getElementById('btnAddBillRow').addEventListener('click', () => {
-      draftBillItems.push({ name: '', qty: 1, price: 0, shares: null, mode: 'equal', portions: null });
+      draftBillItems.push({ name: '', qty: 1, price: 0, shares: null, mode: 'equal', portions: null, who: [] });
       renderBillEditorItems();
+    });
+
+    document.getElementById('btnAssignRest').addEventListener('click', () => {
+      let n = 0;
+      draftBillItems.forEach(it => {
+        const has = it.shares || (it.who || []).some(m => state.members.includes(m));
+        if (!has && (Number(it.price) || 0) > 0) { it.who = [...state.members]; n++; }
+      });
+      renderBillEditorItems();
+      showToast(n ? `${n} menu dibagi rata ke semua peserta.` : 'Semua menu sudah ada yang memilih.');
     });
 
     ['billExtraInput', 'billDiscountInput'].forEach(id => {
@@ -1035,15 +1105,24 @@
       const extra = Number(document.getElementById('billExtraInput').value) || 0;
       const disc = Number(document.getElementById('billDiscountInput').value) || 0;
       document.getElementById('billGrandTotal').textContent = formatRp(Math.max(0, sub + extra - disc));
+      renderBillSharePreview();
     }
 
     function renderBillEditorItems() {
       const box = document.getElementById('billItemsContainer');
       const members = state.members.length ? state.members : ['Kamu'];
       box.innerHTML = draftBillItems.map((it, idx) => {
-        const shareSummary = it.shares
-          ? Object.entries(it.shares).filter(([, v]) => v > 0).map(([k, v]) => `${k}: ${formatRp(v)}`).join(' · ')
-          : `Bagi rata (${members.length} orang)`;
+        const who = (it.who || []).filter(m => members.includes(m));
+        let shareSummary;
+        if (it.shares) {
+          shareSummary = Object.entries(it.shares).filter(([, v]) => v > 0).map(([k, v]) => `${escH(k)}: ${formatRp(v)}`).join(' · ');
+        } else if (who.length) {
+          shareSummary = `Bagi rata ${who.length} orang (${formatRp((Number(it.price) || 0) / who.length)} per orang)`;
+        } else {
+          shareSummary = '<span class="text-amber-300">Belum ada yang memilih</span>';
+        }
+        const whoChips = members.map((m, mi) => `<button type="button" class="who-chip ${who.includes(m) ? 'on' : ''}" data-who-idx="${idx}" data-who-m="${mi}">${escH(m)}</button>`).join('')
+          + `<button type="button" class="who-chip all" data-who-all="${idx}">Semua</button>`;
 
         return `
           <div class="card-2 p-2.5 space-y-2">
@@ -1055,8 +1134,9 @@
                 <button type="button" class="btn-secondary px-3 text-red-300" data-remove-idx="${idx}">×</button>
               </div>
             </div>
+            <div class="flex flex-wrap gap-1.5">${whoChips}</div>
             <div class="flex items-center justify-between gap-2 flex-wrap text-xs">
-              <span class="text-[#9eb3ac] truncate max-w-[70%]">${shareSummary}</span>
+              <span class="text-[#9eb3ac] max-w-[70%]">${shareSummary}</span>
               <button type="button" class="split-option-link" data-split-idx="${idx}">Split Option &gt;</button>
             </div>
           </div>
@@ -1087,6 +1167,24 @@
           renderBillEditorItems();
         });
       });
+      box.querySelectorAll('button[data-who-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const it = draftBillItems[Number(btn.dataset.whoIdx)];
+          const name = members[Number(btn.dataset.whoM)];
+          const cur = (it.who || []).filter(m => members.includes(m));
+          it.who = cur.includes(name) ? cur.filter(m => m !== name) : [...cur, name];
+          it.shares = null; it.portions = null; it.mode = 'equal';   // pilihan baru: kembali bagi rata di antara yang dipilih
+          renderBillEditorItems();
+        });
+      });
+      box.querySelectorAll('button[data-who-all]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const it = draftBillItems[Number(btn.dataset.whoAll)];
+          it.who = [...members];
+          it.shares = null; it.portions = null; it.mode = 'equal';
+          renderBillEditorItems();
+        });
+      });
       box.querySelectorAll('button[data-split-idx]').forEach(btn => {
         btn.addEventListener('click', () => {
           const i = Number(btn.dataset.splitIdx);
@@ -1095,13 +1193,14 @@
             itemIndex: i,
             itemName: it.name || `Menu #${i + 1}`,
             itemPrice: it.price || 0,
-            members: state.members.length ? state.members : ['Kamu', 'Teman'],
+            members: ((it.who || []).filter(m => state.members.includes(m)).length ? (it.who || []).filter(m => state.members.includes(m)) : (state.members.length ? state.members : ['Kamu', 'Teman'])),
             mode: it.mode === 'price' ? 'price' : 'portion',
             currentShares: it.mode === 'price' ? it.shares : it.portions,
             onSave: ({ itemIndex, mode, shares, portions }) => {
               draftBillItems[itemIndex].mode = mode;
               draftBillItems[itemIndex].shares = shares;
               draftBillItems[itemIndex].portions = portions;
+              draftBillItems[itemIndex].who = Object.keys(shares).filter(m => shares[m] > 0);
               renderBillEditorItems();
             }
           });
@@ -1121,41 +1220,10 @@
       const validItems = draftBillItems.filter(it => (Number(it.price) || 0) > 0);
       if (!validItems.length) return showToast('Isi minimal 1 menu dengan harga lebih dari 0.');
 
-      const subTotal = validItems.reduce((s, it) => s + Number(it.price), 0);
-      const grandTotal = Math.max(0, subTotal + extra - disc);
-
-      // Hitung jatah per orang sebelum pajak/diskon
-      const rawShares = {};
-      state.members.forEach(m => { rawShares[m] = 0; });
-
-      validItems.forEach(it => {
-        if (it.shares) {
-          Object.entries(it.shares).forEach(([m, v]) => {
-            if (rawShares[m] !== undefined) rawShares[m] += v;
-          });
-        } else {
-          const per = Math.floor(it.price / state.members.length);
-          let rem = it.price - per * state.members.length;
-          state.members.forEach(m => {
-            rawShares[m] += per + (rem > 0 ? 1 : 0);
-            if (rem > 0) rem--;
-          });
-        }
-      });
-
-      // Terapkan pajak/servis & diskon secara proporsional
-      const finalShares = {};
-      let allocated = 0;
-      const ratio = subTotal > 0 ? grandTotal / subTotal : 1;
-      state.members.forEach(m => {
-        const val = Math.floor(rawShares[m] * ratio);
-        finalShares[m] = val;
-        allocated += val;
-      });
-      const remDiff = grandTotal - allocated;
-      if (remDiff !== 0 && state.members.length > 0) {
-        finalShares[state.members[0]] += remDiff;
-      }
+      const calc = computeBillShares();
+      if (calc.unassigned) return showToast(`${calc.unassigned} menu belum dipilih siapa yang memesan. Pilih nama atau klik "Bagi rata semua menu yang belum dipilih".`);
+      const grandTotal = calc.grandTotal;
+      const finalShares = calc.final;
 
       state.expenses.unshift({
         id: Date.now(),
@@ -1484,7 +1552,8 @@ Aturan:
           price: num(it?.price),
           shares: null,
           mode: 'equal',
-          portions: null
+          portions: null,
+          who: []
         }))
         .filter((it) => it.name && it.price > 0);
       return {
@@ -1757,7 +1826,15 @@ Aturan:
       return sync.db;
     }
 
+    function scrub(v) {
+      if (typeof v === 'string') return v.replace(/[<>"`\\]/g, '');
+      if (Array.isArray(v)) return v.map(scrub);
+      if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach((k) => { o[scrub(k)] = scrub(v[k]); }); return o; }
+      return v;
+    }
+
     function ensureShape(d) {
+      d = scrub(d);
       d.members = Array.isArray(d.members) ? d.members : [];
       d.schedule = Array.isArray(d.schedule) ? d.schedule : [];
       d.expenses = Array.isArray(d.expenses) ? d.expenses : [];
