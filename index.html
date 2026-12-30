@@ -493,6 +493,20 @@
             <button id="btnOpenManualSplit" type="button" class="btn-secondary text-xs sm:text-sm">✍️ Input Manual per Menu</button>
           </div>
 
+          <details id="aiKeyDetails" class="text-xs text-[#9eb3ac]">
+            <summary class="cursor-pointer hover:text-white">⚙️ Pengaturan scan struk (kunci Gemini)</summary>
+            <div class="mt-2 space-y-2">
+              <p>Scan akurat memakai Google Gemini. Buat kunci di <b>aistudio.google.com/apikey</b>, lalu tempel di sini. Kunci hanya disimpan di browser ini dan tidak ikut ke GitHub. Foto struk dikirim ke Google saat scan.</p>
+              <input id="geminiKeyInput" type="password" class="inp" placeholder="Tempel kunci API Gemini" autocomplete="off" />
+              <input id="geminiModelInput" type="text" class="inp" placeholder="Nama model (default: gemini-3.8-flash)" autocomplete="off" />
+              <div class="flex gap-2">
+                <button id="btnSaveGemini" type="button" class="btn-secondary text-xs">Simpan</button>
+                <button id="btnClearGemini" type="button" class="btn-secondary text-xs text-red-300">Hapus kunci</button>
+              </div>
+              <div id="geminiKeyState"></div>
+            </div>
+          </details>
+
           <div id="scanStatus" class="hidden text-xs rounded-lg px-3 py-2 bg-black/30 border border-white/10 text-amber-200"></div>
           <details id="rawOcrDetails" class="hidden text-xs text-[#9eb3ac]">
             <summary class="cursor-pointer hover:text-white">Lihat teks mentah hasil scan</summary>
@@ -1421,6 +1435,12 @@ Aturan:
         case 'capability_disabled':
         case 'capability_removed':
         case 'not_declared': return 'Scan struk tidak tersedia di akun atau tampilan ini. Isi manual di bawah:';
+        case 'gemini_400':
+        case 'gemini_401':
+        case 'gemini_403': return 'Kunci Gemini ditolak atau tidak valid. Periksa kunci di Pengaturan scan, lalu coba lagi. Atau isi manual di bawah:';
+        case 'gemini_404': return 'Nama model Gemini tidak ditemukan. Ganti nama model di Pengaturan scan, atau isi manual di bawah:';
+        case 'gemini_429': return 'Kuota Gemini sedang habis. Tunggu sebentar lalu coba lagi, atau isi manual di bawah:';
+        case 'network': return 'Tidak bisa terhubung ke Gemini. Cek internet, lalu coba lagi. Atau isi manual di bawah:';
         default: return 'Gagal membaca struk. Coba lagi, atau isi manual di bawah:';
       }
     }
@@ -1451,6 +1471,89 @@ Aturan:
       };
     }
 
+    // ===== KUNCI GEMINI (disimpan hanya di browser ini) =====
+    const GEMINI_KEY_STORE = 'split_bill_gemini_key_v1';
+    const GEMINI_MODEL_STORE = 'split_bill_gemini_model_v1';
+    const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+    const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+    const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} };
+
+    function refreshGeminiUi() {
+      const has = !!lsGet(GEMINI_KEY_STORE);
+      document.getElementById('geminiKeyInput').value = '';
+      document.getElementById('geminiKeyInput').placeholder = has ? 'Kunci tersimpan (tempel baru untuk mengganti)' : 'Tempel kunci API Gemini';
+      document.getElementById('geminiModelInput').value = lsGet(GEMINI_MODEL_STORE);
+      document.getElementById('geminiKeyState').textContent = has ? 'Kunci tersimpan di browser ini.' : 'Belum ada kunci. Scan memakai OCR biasa yang sering salah baca.';
+    }
+    document.getElementById('btnSaveGemini').addEventListener('click', () => {
+      const k = document.getElementById('geminiKeyInput').value.trim();
+      if (k) lsSet(GEMINI_KEY_STORE, k);
+      lsSet(GEMINI_MODEL_STORE, document.getElementById('geminiModelInput').value.trim());
+      refreshGeminiUi();
+      showToast('Pengaturan scan disimpan.');
+    });
+    document.getElementById('btnClearGemini').addEventListener('click', () => {
+      lsSet(GEMINI_KEY_STORE, '');
+      refreshGeminiUi();
+      showToast('Kunci dihapus dari browser ini.');
+    });
+    refreshGeminiUi();
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result).split(',')[1] || '');
+        r.onerror = () => reject({ code: 'image_rejected' });
+        r.readAsDataURL(blob);
+      });
+    }
+
+    async function scanWithGemini(photo, key) {
+      const model = lsGet(GEMINI_MODEL_STORE) || DEFAULT_GEMINI_MODEL;
+      let res;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            contents: [{ parts: [
+              { inline_data: { mime_type: 'image/jpeg', data: await blobToBase64(photo) } },
+              { text: RECEIPT_PROMPT }
+            ] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0 }
+          })
+        });
+      } catch (e) {
+        if (e && e.code) throw e;
+        throw { code: 'network' };
+      }
+      if (!res.ok) throw { code: 'gemini_' + res.status };
+      const body = await res.json();
+      const text = (body?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+      if (!text.trim()) throw { code: 'invalid_json' };
+      try { return JSON.parse(text); }
+      catch {
+        const m = text.match(/\{[\s\S]*\}/);
+        try { return JSON.parse(m ? m[0] : ''); } catch { throw { code: 'invalid_json' }; }
+      }
+    }
+
+    function applyScanned(data, status, manual) {
+      const parsed = cleanScanned(data);
+      if (parsed.items.length > 0) {
+        const calc = parsed.items.reduce((t, it) => t + it.price, 0) + parsed.extra - parsed.discount;
+        status.textContent = `Berhasil membaca ${parsed.items.length} baris menu. ` + (!parsed.total
+          ? 'Periksa nama dan harganya, lalu atur pembagian di bawah:'
+          : calc === parsed.total
+            ? `Total cocok dengan struk (${formatRp(calc)}). Atur pembagian di bawah:`
+            : `Perhatian: menu + pajak - diskon = ${formatRp(calc)}, sedangkan total di struk ${formatRp(parsed.total)}. Cek lagi harga tiap baris di bawah:`);
+        openBillEditor(parsed.place, parsed.items, parsed.extra, parsed.discount);
+      } else {
+        status.textContent = 'Tidak ada baris menu yang terbaca. Coba foto lebih dekat dan terang, atau isi manual di bawah:';
+        manual();
+      }
+    }
+
     document.getElementById('receiptInput').addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       e.target.value = '';
@@ -1463,31 +1566,26 @@ Aturan:
       rawDetails.classList.add('hidden');
       status.textContent = 'Menyiapkan foto struk...';
 
+      // Urutan: Claude (jika dibuka lewat Claude) > Gemini (jika ada kunci) > OCR Tesseract
       const sample = await getSample();
-      let canSendImage = false;
-      try { canSendImage = !!(sample && (await sample.limits()).images); } catch {}
-      if (!canSendImage) {
+      let viaClaude = false;
+      try { viaClaude = !!(sample && (await sample.limits()).images); } catch {}
+      const geminiKey = lsGet(GEMINI_KEY_STORE);
+
+      if (!viaClaude && !geminiKey) {
+        document.getElementById('aiKeyDetails').open = true;
+        showToast('Tambahkan kunci Gemini agar scan akurat.');
         await scanWithTesseract(file, status, rawDetails, manual);
         return;
       }
 
       try {
         const photo = await shrinkReceiptImage(file);
-        status.textContent = 'Claude sedang membaca struk, tunggu sebentar...';
-        const data = await sample.json(RECEIPT_PROMPT, { images: photo, modelTier: 'default' });
-        const parsed = cleanScanned(data);
-        if (parsed.items.length > 0) {
-          const calc = parsed.items.reduce((t, it) => t + it.price, 0) + parsed.extra - parsed.discount;
-          status.textContent = `Berhasil membaca ${parsed.items.length} baris menu. ` + (!parsed.total
-            ? 'Periksa nama dan harganya, lalu atur pembagian di bawah:'
-            : calc === parsed.total
-              ? `Total cocok dengan struk (${formatRp(calc)}). Atur pembagian di bawah:`
-              : `Perhatian: menu + pajak - diskon = ${formatRp(calc)}, sedangkan total di struk ${formatRp(parsed.total)}. Cek lagi harga tiap baris di bawah:`);
-          openBillEditor(parsed.place, parsed.items, parsed.extra, parsed.discount);
-        } else {
-          status.textContent = 'Tidak ada baris menu yang terbaca. Coba foto lebih dekat dan terang, atau isi manual di bawah:';
-          manual();
-        }
+        status.textContent = viaClaude ? 'Claude sedang membaca struk, tunggu sebentar...' : 'Gemini sedang membaca struk, tunggu sebentar...';
+        const data = viaClaude
+          ? await sample.json(RECEIPT_PROMPT, { images: photo, modelTier: 'default' })
+          : await scanWithGemini(photo, geminiKey);
+        applyScanned(data, status, manual);
       } catch (err) {
         status.textContent = scanErrorText(err && err.code);
         manual();
