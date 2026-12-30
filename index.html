@@ -622,6 +622,16 @@
         <h3 class="font-bold text-sm">Siapa Transfer ke Siapa</h3>
         <div id="summarySettlements" class="space-y-2"></div>
       </div>
+
+      <div class="card p-4 sm:p-5 space-y-3">
+        <h3 class="font-bold text-sm">Bagikan Hasil Split Bill</h3>
+        <p class="text-xs text-[#9eb3ac]">Teks berisi total, rincian tiap pengeluaran, bagian tiap orang, dan siapa transfer ke siapa.</p>
+        <div class="flex gap-2 flex-wrap">
+          <button id="btnShareWa" type="button" class="btn-primary text-xs">Kirim ke WhatsApp</button>
+          <button id="btnCopySummary" type="button" class="btn-secondary text-xs">Salin teks</button>
+        </div>
+        <textarea id="summaryTextBox" class="inp hidden" rows="10" readonly></textarea>
+      </div>
     </section>
   </main>
 
@@ -2127,6 +2137,75 @@ Aturan:
 
       renderSummary();
     }
+
+    function buildSummaryText() {
+      const paid = {}, owed = {};
+      state.members.forEach(m => { paid[m] = 0; owed[m] = 0; });
+      state.expenses.forEach(ex => {
+        if (paid[ex.payer] !== undefined) paid[ex.payer] += ex.amount || 0;
+        Object.entries(ex.shares || {}).forEach(([m, v]) => { if (owed[m] !== undefined) owed[m] += v || 0; });
+      });
+      const creditors = [], debtors = [];
+      state.members.forEach(m => {
+        const net = Math.round((paid[m] || 0) - (owed[m] || 0));
+        if (net > 0) creditors.push({ name: m, amount: net });
+        else if (net < 0) debtors.push({ name: m, amount: -net });
+      });
+      const transfers = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const d = debtors[i], c = creditors[j];
+        const amt = Math.min(d.amount, c.amount);
+        if (amt > 0) transfers.push(`${d.name} → ${c.name}: ${formatRp(amt)}`);
+        d.amount -= amt; c.amount -= amt;
+        if (d.amount === 0) i++;
+        if (c.amount === 0) j++;
+      }
+      const total = state.expenses.reduce((t, e) => t + (e.amount || 0), 0);
+      const date = state.eventDate
+        ? new Date(state.eventDate + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+        : '';
+      const lines = [];
+      lines.push(`*${state.eventName || 'Split Bill'}*` + (date ? ` (${date})` : ''));
+      lines.push(`Total pengeluaran: *${formatRp(total)}*`);
+      lines.push('');
+      if (state.expenses.length) {
+        lines.push('*Rincian pengeluaran*');
+        [...state.expenses].reverse().forEach(ex => {
+          lines.push(`• ${ex.title}: ${formatRp(ex.amount)} (dibayar ${ex.payer})`);
+          const parts = Object.entries(ex.shares || {}).filter(([, v]) => v > 0).map(([m, v]) => `${m} ${formatRp(v)}`);
+          if (parts.length) lines.push(`   ${parts.join(', ')}`);
+        });
+        lines.push('');
+      }
+      lines.push('*Per orang*');
+      state.members.forEach(m => {
+        const net = Math.round((paid[m] || 0) - (owed[m] || 0));
+        lines.push(`• ${m}: bayar ${formatRp(paid[m])}, jatah ${formatRp(owed[m])} → ${net > 0 ? 'terima ' + formatRp(net) : net < 0 ? 'bayar ' + formatRp(-net) : 'impas'}`);
+      });
+      lines.push('');
+      lines.push('*Transfer*');
+      lines.push(...(transfers.length ? transfers : ['Semua sudah impas 🎉']));
+      return lines.join('\n');
+    }
+
+    document.getElementById('btnShareWa').addEventListener('click', () => {
+      const text = buildSummaryText();
+      window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    });
+    document.getElementById('btnCopySummary').addEventListener('click', async () => {
+      const text = buildSummaryText();
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Ringkasan tersalin. Tempel di grup.');
+      } catch {
+        const box = document.getElementById('summaryTextBox');
+        box.value = text;
+        box.classList.remove('hidden');
+        box.select();
+        showToast('Salin manual dari kotak teks di bawah tombol.');
+      }
+    });
 
     function renderSummary() {
       const totalAll = state.expenses.reduce((s, e) => s + (e.amount || 0), 0);
