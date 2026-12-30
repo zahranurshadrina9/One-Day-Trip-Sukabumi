@@ -396,6 +396,10 @@
         <button id="btnDeleteActiveTrip" type="button" class="btn-secondary text-xs shrink-0 text-red-300 border-red-400/30 hover:border-red-400">Hapus Trip</button>
       </div>
       <div id="savedTripsList" class="flex flex-wrap gap-1.5 pt-1"></div>
+      <div class="flex items-center justify-between gap-2 flex-wrap pt-1">
+        <span id="syncStatus" class="text-[11px] text-[#9eb3ac]"></span>
+        <button id="btnCopyTripLink" type="button" class="btn-secondary text-[11px] px-2.5 py-1">Salin link ajakan</button>
+      </div>
     </div>
   </div>
 
@@ -494,9 +498,15 @@
           </div>
 
           <details id="aiKeyDetails" class="text-xs text-[#9eb3ac]">
-            <summary class="cursor-pointer hover:text-white">⚙️ Pengaturan scan struk (kunci Gemini)</summary>
+            <summary class="cursor-pointer hover:text-white">⚙️ Pengaturan trip bersama &amp; scan struk</summary>
             <div class="mt-2 space-y-2">
-              <p>Scan akurat memakai Google Gemini. Buat kunci di <b>aistudio.google.com/apikey</b>, lalu tempel di sini. Kunci hanya disimpan di browser ini dan tidak ikut ke GitHub. Foto struk dikirim ke Google saat scan.</p>
+              <p><b>Database trip bersama (Firebase)</b>: tempel alamat Realtime Database. Dengan ini data trip tersinkron ke semua teman yang memakai kode trip yang sama.</p>
+              <input id="serverUrlInput" type="url" class="inp" placeholder="https://nama-default-rtdb.asia-southeast1.firebasedatabase.app" autocomplete="off" />
+              <div class="flex gap-2">
+                <button id="btnSaveServer" type="button" class="btn-secondary text-xs">Simpan alamat database</button>
+              </div>
+              <hr class="border-white/10" />
+              <p><b>Kunci Gemini</b> untuk scan struk. Scan akurat memakai Google Gemini. Buat kunci di <b>aistudio.google.com/apikey</b>, lalu tempel di sini. Kunci hanya disimpan di browser ini dan tidak ikut ke GitHub. Foto struk dikirim ke Google saat scan.</p>
               <input id="geminiKeyInput" type="password" class="inp" placeholder="Tempel kunci API Gemini" autocomplete="off" />
               <input id="geminiModelInput" type="text" class="inp" placeholder="Nama model (default: gemini-3.8-flash)" autocomplete="off" />
               <div class="flex gap-2">
@@ -504,6 +514,14 @@
                 <button id="btnClearGemini" type="button" class="btn-secondary text-xs text-red-300">Hapus kunci</button>
               </div>
               <div id="geminiKeyState"></div>
+              <div class="pt-1 space-y-1.5">
+                <p><b>Bagikan kunci ke trip ini</b> (opsional): semua teman yang punya kode trip ini bisa scan tanpa memasukkan kunci. Risikonya, kunci ikut bisa dilihat oleh siapa pun yang punya kode trip, termasuk lewat alat pengembang browser. Bagikan hanya jika temanmu dipercaya.</p>
+                <div class="flex gap-2">
+                  <button id="btnShareKey" type="button" class="btn-secondary text-xs">Bagikan kunci ke trip ini</button>
+                  <button id="btnUnshareKey" type="button" class="btn-secondary text-xs text-red-300">Berhenti bagikan</button>
+                </div>
+                <div id="roomKeyState"></div>
+              </div>
             </div>
           </details>
 
@@ -661,6 +679,9 @@
   </div>
 
   <script>
+    const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+    const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} };
+
     // ===== STATE & PENYIMPANAN MULTI-TRIP (LOKAL) =====
     const TRIPS_STORAGE_KEY = 'rencana_split_bill_trips_v1';
     const ACTIVE_TRIP_KEY = 'rencana_split_bill_active_code_v1';
@@ -706,6 +727,7 @@
         localStorage.setItem(ACTIVE_TRIP_KEY, activeCode);
       } catch {}
       renderAll();
+      schedulePush();
     }
 
     function switchTrip(code) {
@@ -721,6 +743,7 @@
       state = allTrips[activeCode];
       document.getElementById('joinRoomInput').value = '';
       saveState();
+      attachTrip(clean);
     }
 
     const formatRp = (n) => 'Rp' + Math.round(n || 0).toLocaleString('id-ID');
@@ -747,11 +770,12 @@
 
     // ===== MULTI-TRIP CONTROLS & INFO ACARA =====
     document.getElementById('btnCreateNewTrip').addEventListener('click', () => {
-      const code = 'TRP-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+      const code = makeTripCode();
       allTrips[code] = makeEmptyTrip(code, 'Acara Baru (' + code + ')');
       activeCode = code;
       state = allTrips[activeCode];
       saveState();
+      attachTrip(code);
       showToast('Trip baru siap dipakai! Kode: ' + code);
     });
 
@@ -768,7 +792,7 @@
     document.getElementById('btnDeleteActiveTrip').addEventListener('click', () => {
       const tripLabel = state.eventName ? `${activeCode} (${state.eventName})` : activeCode;
       document.getElementById('deleteTripDesc').innerHTML =
-        `Semua data di dalam trip <b class="text-white">${tripLabel}</b> (daftar peserta, jadwal, dan pengeluaran) akan dihapus secara permanen.`;
+        `Semua data di dalam trip <b class="text-white">${tripLabel}</b> (daftar peserta, jadwal, dan pengeluaran) akan dihapus dari perangkat ini.` + (isShared(activeCode) ? ' Data online <b class="text-white">tidak ikut terhapus</b>, jadi teman lain tetap bisa melihatnya dan kamu bisa bergabung lagi dengan kode yang sama.' : '');
       deleteTripModal.classList.add('open');
     });
 
@@ -795,7 +819,8 @@
       }
       closeDeleteTrip();
       saveState();
-      showToast(`Trip ${deletedCode} berhasil dihapus.`);
+      attachTrip(activeCode);
+      showToast(`Trip ${deletedCode} berhasil dihapus dari perangkat ini.`);
     });
 
     document.getElementById('btnSaveInfo').addEventListener('click', () => {
@@ -1475,9 +1500,6 @@ Aturan:
     const GEMINI_KEY_STORE = 'split_bill_gemini_key_v1';
     const GEMINI_MODEL_STORE = 'split_bill_gemini_model_v1';
     const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
-    const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
-    const lsSet = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} };
-
     function refreshGeminiUi() {
       const has = !!lsGet(GEMINI_KEY_STORE);
       document.getElementById('geminiKeyInput').value = '';
@@ -1510,31 +1532,44 @@ Aturan:
 
     async function scanWithGemini(photo, key) {
       const model = lsGet(GEMINI_MODEL_STORE) || DEFAULT_GEMINI_MODEL;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const payload = JSON.stringify({
+        contents: [{ parts: [
+          { inline_data: { mime_type: 'image/jpeg', data: await blobToBase64(photo) } },
+          { text: RECEIPT_PROMPT }
+        ] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0 }
+      });
+      const call = () => fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: payload
+      });
       let res;
       try {
-        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({
-            contents: [{ parts: [
-              { inline_data: { mime_type: 'image/jpeg', data: await blobToBase64(photo) } },
-              { text: RECEIPT_PROMPT }
-            ] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0 }
-          })
-        });
+        res = await call();
+        if (res.status === 500 || res.status === 503) {
+          await new Promise((r) => setTimeout(r, 2500)); // server Google sibuk: coba sekali lagi
+          res = await call();
+        }
       } catch (e) {
-        if (e && e.code) throw e;
-        throw { code: 'network' };
+        throw { code: 'network', detail: e && e.message };
       }
-      if (!res.ok) throw { code: 'gemini_' + res.status };
+      if (!res.ok) {
+        let detail = '';
+        try { detail = (await res.json())?.error?.message || ''; } catch {}
+        throw { code: 'gemini_' + res.status, detail };
+      }
       const body = await res.json();
       const text = (body?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-      if (!text.trim()) throw { code: 'invalid_json' };
+      if (!text.trim()) {
+        const why = body?.promptFeedback?.blockReason || body?.candidates?.[0]?.finishReason || '';
+        throw { code: 'invalid_json', detail: why ? 'Gemini tidak memberi jawaban (' + why + ')' : 'Jawaban Gemini kosong' };
+      }
       try { return JSON.parse(text); }
       catch {
         const m = text.match(/\{[\s\S]*\}/);
-        try { return JSON.parse(m ? m[0] : ''); } catch { throw { code: 'invalid_json' }; }
+        try { return JSON.parse(m ? m[0] : ''); } catch { throw { code: 'invalid_json', detail: text.slice(0, 120) }; }
       }
     }
 
@@ -1570,7 +1605,7 @@ Aturan:
       const sample = await getSample();
       let viaClaude = false;
       try { viaClaude = !!(sample && (await sample.limits()).images); } catch {}
-      const geminiKey = lsGet(GEMINI_KEY_STORE);
+      const geminiKey = (isShared(activeCode) && sync.roomKey) || lsGet(GEMINI_KEY_STORE);
 
       if (!viaClaude && !geminiKey) {
         document.getElementById('aiKeyDetails').open = true;
@@ -1587,10 +1622,305 @@ Aturan:
           : await scanWithGemini(photo, geminiKey);
         applyScanned(data, status, manual);
       } catch (err) {
-        status.textContent = scanErrorText(err && err.code);
+        console.error('Scan struk gagal:', err);
+        const detail = err && (err.detail || err.message);
+        status.textContent = scanErrorText(err && err.code) + (detail || (err && err.code)
+          ? ` [Detail: ${[err && err.code, detail].filter(Boolean).join(' - ').slice(0, 220)}]`
+          : '');
         manual();
       }
     });
+
+    // ===== SINKRON TRIP BERSAMA (FIREBASE REALTIME DATABASE) =====
+    const FB_URL_STORE = 'split_bill_firebase_url_v1';
+    const FIREBASE_DEFAULT_URL = 'https://one-day-trip-sukabumi-default-rtdb.asia-southeast1.firebasedatabase.app'; // Isi dengan alamat database agar teman tidak perlu mengisi sendiri, contoh: 'https://nama-default-rtdb.asia-southeast1.firebasedatabase.app'
+    const SYNC_STORE = 'split_bill_sync_v1';
+    const LOCAL_CODE = 'TRP-LOKAL';
+    const FB_APP_JS = 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js';
+    const FB_DB_JS = 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js';
+
+    function firebaseUrl() { return (lsGet(FB_URL_STORE) || FIREBASE_DEFAULT_URL).trim().replace(/\/+$/, ''); }
+    function isShared(code) { return !!firebaseUrl() && code !== LOCAL_CODE; }
+
+    function makeTripCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const buf = new Uint32Array(8);
+      (window.crypto || window.msCrypto).getRandomValues(buf);
+      return 'TRP-' + Array.from(buf, (n) => chars[n % chars.length]).join('');
+    }
+
+    // sync.meta[code] = { rev, base, at } ; base = salinan data terakhir yang sama dengan server
+    const sync = { meta: {}, timer: null, ref: null, code: null, db: null, dbUrl: '', creating: false, pendingVal: null, roomKey: '', lastError: '', online: true, connBound: false };
+    try { sync.meta = JSON.parse(lsGet(SYNC_STORE)) || {}; } catch { sync.meta = {}; }
+    const saveMeta = () => lsSet(SYNC_STORE, JSON.stringify(sync.meta));
+    const clone = (o) => JSON.parse(JSON.stringify(o));
+    const timeNow = () => new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    const persistLocal = () => { try { localStorage.setItem(TRIPS_STORAGE_KEY, JSON.stringify(allTrips)); } catch {} };
+
+    function setSync(text) {
+      const el = document.getElementById('syncStatus');
+      if (el) el.textContent = text;
+    }
+    function refreshSyncLabel() {
+      if (!firebaseUrl()) setSync('Database belum diatur: data hanya di perangkat ini.');
+      else if (activeCode === LOCAL_CODE) setSync('Trip lokal tidak disinkronkan. Buat atau gabung Trip Bersama.');
+      else if (sync.lastError) setSync(sync.lastError);
+      else if (!sync.online) setSync('Offline: perubahan disimpan di perangkat ini dan dikirim saat tersambung.');
+      else setSync(`Tersinkron ✓ ${(sync.meta[activeCode] && sync.meta[activeCode].at) || ''}`.trim());
+      refreshRoomKeyUi();
+    }
+    function refreshRoomKeyUi() {
+      const el = document.getElementById('roomKeyState');
+      if (!el) return;
+      el.textContent = !isShared(activeCode)
+        ? 'Pakai Trip Bersama dulu untuk membagikan kunci.'
+        : sync.roomKey ? 'Kunci dibagikan ke trip ini. Semua anggota bisa scan.' : 'Kunci belum dibagikan ke trip ini.';
+    }
+
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = src;
+        el.onload = resolve;
+        el.onerror = () => reject(new Error('Gagal memuat ' + src));
+        document.head.appendChild(el);
+      });
+    }
+    async function ensureFirebase() {
+      const url = firebaseUrl();
+      if (!url) return null;
+      if (sync.db && sync.dbUrl === url) return sync.db;
+      if (sync.db && sync.dbUrl !== url) { location.reload(); return null; }   // ganti database: muat ulang halaman
+      if (!(window.firebase && window.firebase.database)) {
+        await loadScript(FB_APP_JS);
+        await loadScript(FB_DB_JS);
+      }
+      if (!window.firebase.apps || !window.firebase.apps.length) window.firebase.initializeApp({ databaseURL: url });
+      sync.db = window.firebase.database();
+      sync.dbUrl = url;
+      if (!sync.connBound) {
+        sync.connBound = true;
+        sync.db.ref('.info/connected').on('value', (snap) => { sync.online = !!snap.val(); refreshSyncLabel(); });
+      }
+      return sync.db;
+    }
+
+    function ensureShape(d) {
+      d.members = Array.isArray(d.members) ? d.members : [];
+      d.schedule = Array.isArray(d.schedule) ? d.schedule : [];
+      d.expenses = Array.isArray(d.expenses) ? d.expenses : [];
+      d.memberEmails = d.memberEmails && typeof d.memberEmails === 'object' ? d.memberEmails : {};
+      return d;
+    }
+
+    // Gabungkan perubahan lokal (dibanding base) ke data server
+    function merge3(base, local, remote) {
+      const b = base || {};
+      const out = ensureShape(clone(remote));
+      for (const k of ['eventName', 'eventDate', 'roomCode']) {
+        if (local[k] !== b[k]) out[k] = local[k];
+      }
+      const bM = new Set(b.members || []), lM = new Set(local.members || []);
+      const members = out.members.filter((m) => !(bM.has(m) && !lM.has(m)));
+      (local.members || []).forEach((m) => { if (!bM.has(m) && !members.includes(m)) members.push(m); });
+      out.members = members;
+      const bE = b.memberEmails || {}, lE = local.memberEmails || {};
+      Object.keys({ ...bE, ...lE }).forEach((k) => {
+        if (lE[k] !== bE[k]) { if (lE[k] === undefined) delete out.memberEmails[k]; else out.memberEmails[k] = lE[k]; }
+      });
+      for (const key of ['schedule', 'expenses']) {
+        const bl = new Map((b[key] || []).map((x) => [x.id, x]));
+        const ll = new Map((local[key] || []).map((x) => [x.id, x]));
+        let list = out[key].filter((x) => !(bl.has(x.id) && !ll.has(x.id)));
+        list = list.map((x) => (ll.has(x.id) && bl.has(x.id) && JSON.stringify(ll.get(x.id)) !== JSON.stringify(bl.get(x.id)) ? ll.get(x.id) : x));
+        const have = new Set(list.map((x) => x.id));
+        const added = (local[key] || []).filter((x) => !bl.has(x.id) && !have.has(x.id));
+        out[key] = key === 'expenses' ? [...added, ...list] : [...list, ...added];
+      }
+      out.schedule.sort((x, y) => (x.time || '99:99').localeCompare(y.time || '99:99'));
+      return out;
+    }
+
+    function isEditing() {
+      const a = document.activeElement;
+      const typing = a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName);
+      const billOpen = !document.getElementById('billEditor').classList.contains('hidden');
+      const modalOpen = !!document.querySelector('.open');
+      return typing || billOpen || modalOpen;
+    }
+
+    function adoptRemote(code, remote) {
+      allTrips[code] = remote.data;
+      if (code === activeCode) state = allTrips[code];
+      sync.meta[code] = { rev: remote.rev, base: clone(remote.data), at: timeNow() };
+      saveMeta();
+      persistLocal();
+      if (code === activeCode) renderAll();
+    }
+
+    function detachTrip() {
+      if (sync.ref) { try { sync.ref.off(); } catch {} }
+      sync.ref = null;
+      sync.code = null;
+      sync.roomKey = '';
+      sync.pendingVal = null;
+    }
+
+    async function attachTrip(code) {
+      detachTrip();
+      sync.lastError = '';
+      if (!isShared(code)) return refreshSyncLabel();
+      if (!/^TRP-[A-Z0-9]{4,12}$/.test(code)) {
+        sync.lastError = 'Kode trip harus berbentuk TRP-XXXXXXXX (huruf besar/angka) agar bisa disinkronkan. Pakai tombol Buat Trip Bersama.';
+        return refreshSyncLabel();
+      }
+      try {
+        const db = await ensureFirebase();
+        if (!db || code !== activeCode) return;
+        sync.code = code;
+        sync.ref = db.ref('trips/' + code);
+        sync.ref.on('value', (snap) => onRemote(code, snap.val()), (err) => {
+          sync.lastError = 'Tidak bisa membaca database (' + ((err && (err.code || err.message)) || 'error') + '). Periksa Rules dan alamat database.';
+          refreshSyncLabel();
+        });
+        refreshSyncLabel();
+      } catch (e) {
+        sync.lastError = 'Gagal memuat Firebase. Cek internet dan alamat database.';
+        refreshSyncLabel();
+      }
+    }
+
+    function onRemote(code, val) {
+      if (code !== activeCode) return;
+      sync.lastError = '';
+      if (val == null) {                       // trip belum ada di database: buat dari data lokal
+        sync.roomKey = '';
+        if (!sync.creating && sync.ref) {
+          sync.creating = true;
+          sync.ref.transaction((cur) => (cur ? undefined : { rev: 1, json: JSON.stringify(state), updatedAt: Date.now() }),
+            (err, committed) => {
+              sync.creating = false;
+              if (err) sync.lastError = 'Gagal membuat trip di database (' + (err.code || err.message) + ').';
+              else if (committed) { sync.meta[code] = { rev: 1, base: clone(state), at: timeNow() }; saveMeta(); }
+              refreshSyncLabel();
+            }, false);
+        }
+        return refreshSyncLabel();
+      }
+      sync.roomKey = typeof val.key === 'string' ? val.key : '';
+      let data;
+      try { data = ensureShape(JSON.parse(val.json)); }
+      catch { sync.lastError = 'Data di database rusak atau formatnya tidak dikenal.'; return refreshSyncLabel(); }
+      const remote = { rev: val.rev, data };
+      const meta = sync.meta[code];
+      if (!meta) { adoptRemote(code, remote); showToast('Tersambung ke trip ' + code); return refreshSyncLabel(); }
+      if (meta.rev === remote.rev) { meta.at = timeNow(); saveMeta(); return refreshSyncLabel(); }
+      const dirty = JSON.stringify(state) !== JSON.stringify(meta.base);
+      if (!dirty) {
+        if (isEditing()) { sync.pendingVal = { code, val }; return; }   // tunda, jangan ganggu yang sedang mengetik
+        adoptRemote(code, remote);
+      } else {
+        allTrips[code] = merge3(meta.base, state, remote.data);
+        state = allTrips[code];
+        sync.meta[code] = { rev: remote.rev, base: clone(remote.data), at: meta.at };
+        saveMeta(); persistLocal(); renderAll();
+        schedulePush(100);
+      }
+      refreshSyncLabel();
+    }
+    setInterval(() => {
+      const pv = sync.pendingVal;
+      if (pv && pv.code === activeCode && !isEditing()) { sync.pendingVal = null; onRemote(pv.code, pv.val); }
+    }, 1500);
+
+    function schedulePush(delay = 700) {
+      if (!isShared(activeCode)) return refreshSyncLabel();
+      setSync('Menyimpan…');
+      clearTimeout(sync.timer);
+      sync.timer = setTimeout(pushTrip, delay);
+    }
+
+    function pushTrip() {
+      const code = activeCode;
+      if (!isShared(code) || !sync.ref || sync.code !== code) return;   // belum tersambung: pendengar akan menyamakan nanti
+      const meta = sync.meta[code];
+      if (!meta) return;                                                // belum pernah sinkron: tunggu data server dulu
+      let sentJson = '';
+      sync.ref.transaction((cur) => {
+        if (!cur) return { rev: 1, json: JSON.stringify(state), updatedAt: Date.now() };
+        let remoteData;
+        try { remoteData = ensureShape(JSON.parse(cur.json)); } catch { return undefined; }
+        sentJson = JSON.stringify(state);
+        const merged = merge3(meta.base, state, remoteData);
+        return { ...cur, rev: (cur.rev || 0) + 1, json: JSON.stringify(merged), updatedAt: Date.now() };
+      }, (err, committed, snap) => {
+        if (err) {
+          sync.lastError = 'Gagal menyimpan (' + (err.code || err.message) + '). Perubahan tetap ada di perangkat ini.';
+        } else if (committed && snap && snap.val()) {
+          sync.lastError = '';
+          const v = snap.val();
+          let d = null;
+          try { d = ensureShape(JSON.parse(v.json)); } catch {}
+          if (d) {
+            sync.meta[code] = { rev: v.rev, base: clone(d), at: timeNow() };
+            saveMeta();
+            if (code === activeCode) {
+              if (!sentJson || JSON.stringify(state) === sentJson) {
+                const changed = JSON.stringify(state) !== JSON.stringify(d);
+                allTrips[code] = d; state = d; persistLocal();
+                if (changed) renderAll();
+              } else {
+                schedulePush(300);      // ada perubahan baru saat menyimpan: kirim lagi
+              }
+            }
+          }
+        }
+        refreshSyncLabel();
+      }, false);
+    }
+
+    // Pengaturan alamat database
+    document.getElementById('serverUrlInput').value = lsGet(FB_URL_STORE);
+    document.getElementById('btnSaveServer').addEventListener('click', () => {
+      const v = document.getElementById('serverUrlInput').value.trim().replace(/\/+$/, '');
+      if (v && !/^https:\/\/[^\s]+\.(firebaseio\.com|firebasedatabase\.app)$/.test(v)) {
+        return showToast('Alamat harus berakhir firebaseio.com atau firebasedatabase.app');
+      }
+      lsSet(FB_URL_STORE, v);
+      showToast(v ? 'Alamat database disimpan.' : 'Alamat database dihapus.');
+      if (sync.db && sync.dbUrl !== v) return location.reload();
+      attachTrip(activeCode);
+    });
+
+    // Bagikan kunci Gemini ke anggota trip
+    document.getElementById('btnShareKey').addEventListener('click', () => {
+      const key = lsGet(GEMINI_KEY_STORE);
+      if (!isShared(activeCode) || !sync.ref) return showToast('Gabung atau buat Trip Bersama dulu.');
+      if (!key) return showToast('Simpan kunci Gemini dulu di atas.');
+      sync.ref.child('key').set(key)
+        .then(() => showToast('Kunci dibagikan ke trip ini.'))
+        .catch((e) => showToast('Gagal membagikan kunci: ' + (e && (e.code || e.message))));
+    });
+    document.getElementById('btnUnshareKey').addEventListener('click', () => {
+      if (!isShared(activeCode) || !sync.ref) return;
+      sync.ref.child('key').remove()
+        .then(() => showToast('Kunci tidak lagi dibagikan.'))
+        .catch((e) => showToast('Gagal: ' + (e && (e.code || e.message))));
+    });
+
+    // Link ajakan: https://situs/#trip=KODE
+    document.getElementById('btnCopyTripLink').addEventListener('click', async () => {
+      if (!isShared(activeCode)) return showToast('Atur alamat database dan pakai Trip Bersama dulu.');
+      const link = location.origin + location.pathname + '#trip=' + encodeURIComponent(activeCode);
+      try { await navigator.clipboard.writeText(link); showToast('Link ajakan tersalin. Kirim ke teman.'); }
+      catch { showToast(link); }
+    });
+    function joinFromHash() {
+      const m = location.hash.match(/trip=([A-Za-z0-9-]+)/);
+      if (!m) return;
+      history.replaceState(null, '', location.pathname + location.search);
+      switchTrip(m[1]);
+    }
 
     // ===== RENDER UI =====
     function renderAll() {
@@ -1924,6 +2254,9 @@ Aturan:
 
     // Inisialisasi awal
     renderAll();
+    refreshSyncLabel();
+    joinFromHash();
+    attachTrip(activeCode);
   </script>
 </div>
 </body>
